@@ -1,0 +1,770 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 场上物件
+public class Item {
+    public int kind;
+    public double x; public double y; public double r;
+    public int value;
+    public double weight;
+    public bool alive = true;
+    public int seed;
+    public double vx;                    // 移动物件速度
+    public double x0; public double x1;  // 往返区间
+    public double baseY; public double ph;
+    public double rot;
+    public int hp;                       // 冰壳
+    public int seq;                      // 符文序号
+    public int content = -1;             // 神秘袋预开结果（矿灯 4 级可见）
+    public bool carry;                   // 穿山甲抱着宝石
+    public double[] bx;
+    public double[] by;
+    public double[] br;
+}
+
+// 熔岩喷口
+public class Vent {
+    public double x; public double t; public double period;
+    public bool Warn() { double c = this.t % this.period; return c >= this.period - 1.9 && c < this.period - 1.2; }
+    public bool Erupt() { double c = this.t % this.period; return c >= this.period - 1.2; }
+    public double EruptK() { double c = this.t % this.period; return Math.Max(0, (c - (this.period - 1.2)) / 1.2); }
+}
+
+// 商店货品（无尽模式局内商店 / 战役补给）
+public class Offer {
+    public int kind; public int price; public bool sold;
+    public Offer(int k, int p) { this.kind = k; this.price = p; }
+}
+
+// 规则层：钩爪、碰撞、计分、关卡生成、各矿层机制、机器人。与绘制无关。
+public class World {
+    public const int KGoldS = 0; public const int KGoldM = 1; public const int KGoldL = 2;
+    public const int KDiamond = 3; public const int KCrystal = 4;
+    public const int KRockS = 5; public const int KRockL = 6; public const int KBone = 7;
+    public const int KBag = 8; public const int KTnt = 9; public const int KCart = 10;
+    public const int KPangolin = 11; public const int KMagnet = 12; public const int KRune = 13;
+    public const int KIce = 14; public const int KFish = 15; public const int KHeart = 16; public const int KGas = 17;
+    public const int KindCount = 18;
+
+    public const int HSwing = 0; public const int HOut = 1; public const int HBack = 2;
+    public const int ModeCampaign = 0; public const int ModeEndless = 1; public const int ModeDaily = 2;
+
+    public const double AX = 640;
+    public const double AY = 132;
+    public const double L0 = 40;
+    public const double TopY = 168;
+
+    public LevelSpec spec;
+    public int mode;
+    public int level = 1;          // 无尽模式的深度 / 战役关卡号
+    public int money;
+    public int levelStartMoney;
+    public int target;
+    public double timeTotal = 60;
+    public double timeLeft;
+    public int hook = HSwing;
+    public double phase;
+    public double angle;
+    public double len = L0;
+    public Item held;
+    public List<Item> extras;      // 磁力吸附的附带物
+    public int dynamite = 1;
+    public int streak;
+    public bool over;
+    public int grabbed;
+    public int bestGrab;
+    public KRng rng;
+    public List<Item> items;
+    public List<Vent> vents;
+    public Kit.Fx fx;
+    public bool silent;            // 机器人模拟时不发声不出特效
+
+    // 局外升级
+    public int upClaw; public int upReel; public int upLamp;
+    // 补给/局内加成
+    public bool strength; public bool luck; public bool polish; public bool rockBook; public bool clock;
+    public List<Offer> offers;
+
+    // 机制状态
+    public double magnetT;
+    public int runeNext = 1;
+    public int runeCount;
+    public bool runeBroken;
+    public double burnCd;
+
+    // 本关统计（成就 / 结算）
+    public int stDiamond; public int stBoom; public int stDyn; public int stMaxStreak; public int stJunk;
+    public int stMagnetMulti; public bool stRuneSet; public int stPangGem; public bool stHeart; public int stIce; public int stBurn;
+    public string failHint;
+
+    // 表现
+    public double pullShake;
+    public double grabFlash;
+    public double ratchetT;
+    public double hurryT;
+    public int lastSecond = 99;
+    public double crank;
+    public double boomX; public double boomY; public double boomT = 9; public int boomCol;
+
+    public World(Kit.Fx fx) {
+        this.fx = fx;
+        this.items = new List<Item>();
+        this.extras = new List<Item>();
+        this.vents = new List<Vent>();
+        this.offers = new List<Offer>();
+        this.rng = new KRng(1);
+    }
+
+    // 无尽模式累计目标：600, 1100, 1850, 2850 …
+    public static int EndlessTarget(int depth) {
+        int n = depth - 1;
+        return 600 + 500 * n + 125 * n * (n - 1);
+    }
+    public int Target() { return this.target; }
+    public bool Passed() { return this.money >= this.target; }
+
+    public void ClearBuffs() { this.strength = false; this.luck = false; this.polish = false; this.rockBook = false; this.clock = false; }
+
+    // 开一关：spec 决定布局，target 由调用方给（战役/每日为本关收入，无尽为累计）
+    public void StartLevel(LevelSpec s, int target) {
+        this.spec = s;
+        this.target = target;
+        this.levelStartMoney = this.money;
+        this.timeTotal = s.time + (this.clock ? 15 : 0) + (this.upLamp >= 5 ? 5 : 0);
+        this.timeLeft = this.timeTotal;
+        this.hook = HSwing; this.phase = 0; this.angle = 0; this.len = L0;
+        this.held = null; this.extras.Clear(); this.streak = 0; this.over = false;
+        this.grabbed = 0; this.bestGrab = 0;
+        this.lastSecond = 99; this.hurryT = 0; this.boomT = 9;
+        this.magnetT = 0; this.runeNext = 1; this.runeBroken = false; this.burnCd = 0;
+        this.stDiamond = 0; this.stBoom = 0; this.stDyn = 0; this.stMaxStreak = 0; this.stJunk = 0;
+        this.stMagnetMulti = 0; this.stRuneSet = false; this.stPangGem = 0; this.stHeart = false; this.stIce = 0; this.stBurn = 0;
+        this.failHint = null;
+        this.rng = new KRng(s.seed);
+        this.Generate();
+    }
+
+    double SwingRate() {
+        int d = this.spec.index > 0 ? this.spec.index : this.level + 4;
+        return Math.Min(2.5, 1.4 + d * 0.035);
+    }
+
+    // ---------------- 生成 ----------------
+    Item Make(int kind) {
+        Item it = new Item();
+        it.kind = kind;
+        it.seed = this.rng.Next();
+        it.rot = this.rng.Unit() * Math.PI * 2;
+        if (kind == KGoldS) { it.r = 15; it.value = 60; it.weight = 1.5; }
+        else if (kind == KGoldM) { it.r = 25; it.value = 150; it.weight = 3.5; }
+        else if (kind == KGoldL) { it.r = 42; it.value = 450; it.weight = 8; }
+        else if (kind == KDiamond) { it.r = 13; it.value = 550; it.weight = 1; }
+        else if (kind == KCrystal) { it.r = 22; it.value = 260; it.weight = 2.5; }
+        else if (kind == KRockS) { it.r = 20; it.value = 14; it.weight = 4.5; }
+        else if (kind == KRockL) { it.r = 36; it.value = 28; it.weight = 10; }
+        else if (kind == KBone) { it.r = 22; it.value = 35; it.weight = 2.5; }
+        else if (kind == KBag) { it.r = 20; it.value = 0; it.weight = 2; it.content = this.rng.Range(100); }
+        else if (kind == KTnt) { it.r = 19; it.value = 1; it.weight = 2; }
+        else if (kind == KCart) { it.r = 26; it.value = 320; it.weight = 4; }
+        else if (kind == KPangolin) {
+            it.r = 22; it.weight = 2.5;
+            it.carry = this.rng.Unit() < 0.4;
+            it.value = it.carry ? 620 : 45;
+            it.vx = (this.rng.Unit() < 0.5 ? -1 : 1) * (55 + this.rng.Unit() * 45);
+            it.x0 = 70; it.x1 = 1210;
+        }
+        else if (kind == KMagnet) { it.r = 17; it.value = 60; it.weight = 1.5; }
+        else if (kind == KRune) { it.r = 19; it.value = 80; it.weight = 2; }
+        else if (kind == KIce) { it.r = 34; it.value = 520; it.weight = 7; it.hp = 1; }
+        else if (kind == KFish) {
+            it.r = 18; it.value = 230; it.weight = 1.2; it.ph = this.rng.Unit() * 6;
+            it.vx = (this.rng.Unit() < 0.5 ? -1 : 1) * (60 + this.rng.Unit() * 50);
+            it.x0 = 70; it.x1 = 1210;
+        }
+        else if (kind == KHeart) { it.r = 62; it.value = 3000; it.weight = 20; }
+        else if (kind == KGas) { it.r = 20; it.value = 1; it.weight = 1; }
+        if (kind == KGoldS || kind == KGoldM || kind == KGoldL || kind == KRockS || kind == KRockL) {
+            int n = 6;
+            it.bx = new double[n]; it.by = new double[n]; it.br = new double[n];
+            for (int i = 0; i < n; i = i + 1) {
+                double a = i * Math.PI * 2 / n + this.rng.Unit() * 0.6;
+                double d = 0.32 + this.rng.Unit() * 0.18;
+                it.bx[i] = Math.Cos(a) * d;
+                it.by[i] = Math.Sin(a) * d * 0.8;
+                it.br[i] = 0.5 + this.rng.Unit() * 0.22;
+            }
+        }
+        return it;
+    }
+
+    bool Moving(Item o) { return o.kind == KCart || o.kind == KPangolin || o.kind == KFish; }
+
+    bool Free(double x, double y, double r) {
+        if (x - r < 40 || x + r > 1240 || y - r < TopY + 40 || y + r > 706) { return false; }
+        if (y < 250 && Math.Abs(x - AX) < 70) { return false; }
+        for (int i = 0; i < this.vents.Count; i = i + 1) { if (Math.Abs(this.vents[i].x - x) < r + 40) { return false; } }
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item o = this.items[i];
+            double dx = o.x - x; double dy = o.y - y;
+            if (this.Moving(o)) { if (Math.Abs(dy) < o.r + r + 4) { return false; } continue; }
+            double m = o.r + r + 10;
+            if (dx * dx + dy * dy < m * m) { return false; }
+        }
+        return true;
+    }
+
+    bool Place(Item it, double y0, double y1) {
+        for (int tries = 0; tries < 80; tries = tries + 1) {
+            double x = 60 + this.rng.Unit() * 1160;
+            double y = y0 + this.rng.Unit() * (y1 - y0);
+            if (this.Free(x, y, it.r)) { it.x = x; it.y = y; it.baseY = y; this.items.Add(it); return true; }
+        }
+        // 指定深度带放不下就放宽到整个地层
+        if (y0 > 240 || y1 < 680) { return this.Place(it, 230, 690); }
+        return false;
+    }
+
+    // 移动物件：占一整条横带
+    bool PlaceLane(Item it, double y0, double y1) {
+        for (int tries = 0; tries < 60; tries = tries + 1) {
+            double y = y0 + this.rng.Unit() * (y1 - y0);
+            double x = 120 + this.rng.Unit() * 1040;
+            bool ok = true;
+            for (int i = 0; i < this.items.Count; i = i + 1) {
+                Item o = this.items[i];
+                if (Math.Abs(o.y - y) < o.r + it.r + (this.Moving(o) ? 16 : 6)) { ok = false; break; }
+            }
+            if (ok) { it.x = x; it.y = y; it.baseY = y; this.items.Add(it); return true; }
+        }
+        return false;
+    }
+
+    void Generate() {
+        this.items.Clear();
+        this.vents.Clear();
+        int[] c = this.spec.counts;
+        for (int i = 0; i < this.spec.vents; i = i + 1) {
+            Vent v = new Vent();
+            v.x = this.spec.vents == 1 ? 640 + (this.rng.Unit() < 0.5 ? -1 : 1) * (180 + this.rng.Unit() * 200) : 200 + i * (880.0 / Math.Max(1, this.spec.vents - 1));
+            v.period = 4.0 + this.rng.Unit() * 1.4;
+            v.t = this.rng.Unit() * v.period;
+            this.vents.Add(v);
+        }
+        // 移动物件先占横带
+        for (int i = 0; i < c[KCart]; i = i + 1) { Item it = this.Make(KCart); it.vx = (this.rng.Unit() < 0.5 ? -1 : 1) * (80 + this.spec.index * 3); it.x0 = 90; it.x1 = 1190; this.PlaceLane(it, 430, 680); }
+        for (int i = 0; i < c[KPangolin]; i = i + 1) { this.PlaceLane(this.Make(KPangolin), 300, 680); }
+        for (int i = 0; i < c[KFish]; i = i + 1) { this.PlaceLane(this.Make(KFish), 330, 660); }
+        // 大件与宝贝在深处
+        for (int i = 0; i < c[KHeart]; i = i + 1) { Item h = this.Make(KHeart); h.x = 640 + (this.rng.Unit() - 0.5) * 300; h.y = 610; h.baseY = h.y; this.items.Add(h); }
+        for (int i = 0; i < c[KGoldL]; i = i + 1) { this.Place(this.Make(KGoldL), 470, 680); }
+        for (int i = 0; i < c[KIce]; i = i + 1) { this.Place(this.Make(KIce), 360, 680); }
+        for (int i = 0; i < c[KDiamond]; i = i + 1) { this.Place(this.Make(KDiamond), 440, 690); }
+        for (int i = 0; i < c[KCrystal]; i = i + 1) { this.Place(this.Make(KCrystal), 360, 690); }
+        int seq = 0;
+        for (int i = 0; i < c[KRune]; i = i + 1) { Item it = this.Make(KRune); if (this.Place(it, 280, 680)) { seq = seq + 1; it.seq = seq; } }
+        this.runeCount = seq;
+        for (int i = 0; i < c[KMagnet]; i = i + 1) { this.Place(this.Make(KMagnet), 260, 520); }
+        for (int i = 0; i < c[KRockL]; i = i + 1) { this.Place(this.Make(KRockL), 300, 680); }
+        for (int i = 0; i < c[KRockS]; i = i + 1) { this.Place(this.Make(KRockS), 250, 680); }
+        for (int i = 0; i < c[KBone]; i = i + 1) { this.Place(this.Make(KBone), 300, 690); }
+        for (int i = 0; i < c[KBag]; i = i + 1) { this.Place(this.Make(KBag), 300, 690); }
+        for (int i = 0; i < c[KTnt]; i = i + 1) { this.PlaceNear(KTnt); }
+        for (int i = 0; i < c[KGas]; i = i + 1) { this.PlaceNear(KGas); }
+        for (int i = 0; i < c[KGoldM]; i = i + 1) { this.Place(this.Make(KGoldM), 270, 640); }
+        for (int i = 0; i < c[KGoldS]; i = i + 1) { this.Place(this.Make(KGoldS), 230, 620); }
+    }
+
+    void PlaceNear(int kind) {
+        List<Item> rich = new List<Item>();
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            int k = this.items[i].kind;
+            if (k == KGoldL || k == KDiamond || k == KCrystal || k == KIce || k == KTnt || k == KGas) { rich.Add(this.items[i]); }
+        }
+        for (int tries = 0; tries < 50; tries = tries + 1) {
+            double x; double y;
+            if (rich.Count > 0 && tries < 36) {
+                Item t = rich[this.rng.Range(rich.Count)];
+                double a = this.rng.Unit() * Math.PI * 2;
+                double d = t.r + 32 + this.rng.Unit() * 34;
+                x = t.x + Math.Cos(a) * d; y = t.y + Math.Sin(a) * d;
+            } else {
+                x = 60 + this.rng.Unit() * 1160; y = 320 + this.rng.Unit() * 360;
+            }
+            Item it = this.Make(kind);
+            if (this.Free(x, y, it.r)) { it.x = x; it.y = y; it.baseY = y; this.items.Add(it); return; }
+        }
+    }
+
+    // 场上可得总值（粗估，用于展示）
+    public int FieldValue() {
+        int v = 0;
+        for (int i = 0; i < this.items.Count; i = i + 1) { Item it = this.items[i]; if (it.alive && it.kind != KTnt && it.kind != KGas) { v = v + (it.kind == KBag ? 250 : it.value); } }
+        return v;
+    }
+
+    // ---------------- 钩爪 ----------------
+    public double TipX() { return AX + Math.Sin(this.angle) * this.len; }
+    public double TipY() { return AY + Math.Cos(this.angle) * this.len; }
+
+    public bool Fire() {
+        if (this.hook != HSwing || this.over) { return false; }
+        this.hook = HOut;
+        if (!this.silent) { Au.Launch(); }
+        return true;
+    }
+
+    public double PullSpeed() {
+        double reel = 1 + 0.08 * this.upReel;
+        if (this.held == null) { return 980 * reel; }
+        double w = this.held.weight;
+        for (int i = 0; i < this.extras.Count; i = i + 1) { w = w + this.extras[i].weight * 0.5; }
+        w = w * (1 - 0.06 * this.upClaw);
+        double v = 860 / (1 + 0.42 * w) * reel;
+        if (this.strength) { v = v * 1.65; }
+        return v;
+    }
+    public double GrabReach() { return 6 + this.upClaw * 3; }
+
+    public bool UseDynamite() {
+        if (this.hook != HBack || this.held == null || this.dynamite <= 0) { return false; }
+        this.dynamite = this.dynamite - 1;
+        this.stDyn = this.stDyn + 1;
+        if (!this.silent) {
+            double x = this.TipX(); double y = this.TipY();
+            this.fx.Burst(x, y, 40, 0xFFFF9A3C, 420, 6);
+            this.fx.Burst(x, y, 24, 0xFF6B5A4A, 260, 7);
+            this.fx.Shake(10);
+            this.fx.Flash(0xFFFFE0A0, 0.6);
+            this.fx.Text(x, y - 30, "炸碎!", 0xFFFFB060, 26);
+            Au.Boom();
+        }
+        this.held = null;
+        this.extras.Clear();
+        this.streak = 0;
+        return true;
+    }
+
+    public void Update(double dt) {
+        this.grabFlash = Math.Max(0, this.grabFlash - dt * 2);
+        this.boomT = this.boomT + dt;
+        this.pullShake = Math.Max(0, this.pullShake - dt * 1.4);
+        this.burnCd = Math.Max(0, this.burnCd - dt);
+        // 移动物件
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item it = this.items[i];
+            if (!it.alive || !this.Moving(it)) { continue; }
+            it.x = it.x + it.vx * dt;
+            if (it.x < it.x0) { it.x = it.x0; it.vx = -it.vx; }
+            if (it.x > it.x1) { it.x = it.x1; it.vx = -it.vx; }
+            if (it.kind == KFish) { it.ph = it.ph + dt * 1.8; it.y = it.baseY + Math.Sin(it.ph) * 26; }
+        }
+        for (int i = 0; i < this.vents.Count; i = i + 1) { this.vents[i].t = this.vents[i].t + dt; }
+        if (this.over) { return; }
+        this.timeLeft = this.timeLeft - dt;
+        if (this.magnetT > 0) { this.magnetT = Math.Max(0, this.magnetT - dt); }
+        int sec = (int)Math.Ceiling(this.timeLeft);
+        if (sec <= 10 && sec < this.lastSecond && sec > 0) { this.lastSecond = sec; if (!this.silent) { Au.Tick(); } this.hurryT = 1; }
+        this.hurryT = Math.Max(0, this.hurryT - dt * 2);
+        if (this.timeLeft <= 0) {
+            this.timeLeft = 0;
+            if (this.hook == HSwing) { this.over = true; return; }
+        }
+
+        if (this.hook == HSwing) {
+            this.phase = this.phase + dt * this.SwingRate();
+            this.angle = Math.Sin(this.phase) * 1.3;
+            this.len = L0;
+        } else if (this.hook == HOut) {
+            double step = 640 * (1 + 0.06 * this.upReel) * dt;
+            int sub = 4;
+            for (int s = 0; s < sub; s = s + 1) {
+                this.len = this.len + step / sub;
+                double x = this.TipX(); double y = this.TipY();
+                if (x < 14 || x > 1266 || y > 712) { this.hook = HBack; if (!this.silent) { Au.Clank(); } break; }
+                if (this.magnetT > 0) { this.MagnetPull(x, y, null); }
+                Item hit = this.HitAt(x, y);
+                if (hit != null) { this.OnHit(hit); break; }
+            }
+            this.CheckBurn();
+        } else if (this.hook == HBack) {
+            double v = this.PullSpeed();
+            this.len = this.len - v * dt;
+            this.crank = this.crank + v * dt * 0.03;
+            if (!this.silent) {
+                this.ratchetT = this.ratchetT - dt;
+                if (this.ratchetT <= 0) { this.ratchetT = this.held != null ? 0.11 + this.held.weight * 0.012 : 0.07; Au.Ratchet(); }
+            }
+            if (this.held != null) {
+                double a = this.angle;
+                this.held.x = this.TipX() + Math.Sin(a) * this.held.r * 0.8;
+                this.held.y = this.TipY() + Math.Cos(a) * this.held.r * 0.8;
+                for (int i = 0; i < this.extras.Count; i = i + 1) {
+                    Item e = this.extras[i];
+                    double oa = a + (i % 2 == 0 ? 1 : -1) * (0.9 + i * 0.25);
+                    e.x = this.held.x + Math.Sin(oa) * (this.held.r + e.r) * 0.8;
+                    e.y = this.held.y + Math.Cos(oa) * (this.held.r + e.r) * 0.5;
+                }
+                if (!this.silent && this.held.weight >= 6 && this.rng.Unit() < dt * 10) {
+                    this.fx.Burst(this.held.x, this.held.y + this.held.r * 0.6, 1, 0xFF7A5A3A, 60, 3);
+                }
+            } else {
+                for (int i = 0; i < this.extras.Count; i = i + 1) {
+                    Item e = this.extras[i];
+                    double oa = this.angle + (i - (this.extras.Count - 1) / 2.0) * 0.7;
+                    e.x = this.TipX() + Math.Sin(oa) * (e.r + 8);
+                    e.y = this.TipY() + Math.Cos(oa) * (e.r + 8);
+                }
+            }
+            this.CheckBurn();
+            if (this.len <= L0) {
+                this.len = L0;
+                this.Land();
+                this.hook = HSwing;
+                if (this.timeLeft <= 0) { this.over = true; }
+            }
+        }
+    }
+
+    // 磁力：吸住钩爪附近的小矿
+    void MagnetPull(double x, double y, Item except) {
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item it = this.items[i];
+            if (!it.alive || it == except) { continue; }
+            if (!(it.kind == KGoldS || it.kind == KGoldM || it.kind == KDiamond || it.kind == KCrystal)) { continue; }
+            double dx = it.x - x; double dy = it.y - y;
+            double rr = it.r + 46;
+            if (dx * dx + dy * dy > rr * rr || this.extras.Count >= 4) { continue; }
+            it.alive = false;
+            this.extras.Add(it);
+            if (!this.silent) { this.fx.Burst(it.x, it.y, 8, 0xFF9AC8FF, 160, 3); }
+        }
+    }
+
+    // 熔岩：喷发时绳子穿过喷柱即被烧断
+    void CheckBurn() {
+        if (this.burnCd > 0 || this.vents.Count == 0) { return; }
+        for (int v = 0; v < this.vents.Count; v = v + 1) {
+            Vent vt = this.vents[v];
+            if (!vt.Erupt()) { continue; }
+            double top = 720 - 440 * Math.Min(1, vt.EruptK() * 4);
+            for (int s = 1; s <= 14; s = s + 1) {
+                double l = this.len * s / 14.0;
+                double px = AX + Math.Sin(this.angle) * l; double py = AY + Math.Cos(this.angle) * l;
+                if (py > top && Math.Abs(px - vt.x) < 26) {
+                    this.burnCd = 1.0;
+                    this.stBurn = this.stBurn + 1;
+                    if (!this.silent) {
+                        this.fx.Burst(px, py, 30, 0xFFFF7A2A, 300, 5);
+                        this.fx.Text(px, py - 30, "绳子烧断了!", 0xFFFF8A4A, 24);
+                        this.fx.Shake(6);
+                        Au.Clank();
+                    }
+                    if (this.held != null) { this.held = null; }
+                    this.extras.Clear();
+                    this.hook = HBack;
+                    this.streak = 0;
+                    this.failHint = "熔岩喷口冒烟就快喷了，等它喷完再放钩";
+                    return;
+                }
+            }
+        }
+    }
+
+    public Item RayFirst() {
+        double dx = Math.Sin(this.angle); double dy = Math.Cos(this.angle);
+        Item best = null; double bestD = 1e9;
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item it = this.items[i];
+            if (!it.alive) { continue; }
+            double ox = it.x - AX; double oy = it.y - AY;
+            double along = ox * dx + oy * dy;
+            double cross = Math.Abs(ox * dy - oy * dx);
+            if (along > 0 && cross < it.r + this.GrabReach() && along < bestD) { bestD = along; best = it; }
+        }
+        return best;
+    }
+
+    Item HitAt(double x, double y) {
+        double reach = this.GrabReach();
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item it = this.items[i];
+            if (!it.alive) { continue; }
+            double dx = it.x - x; double dy = it.y - y;
+            double rr = it.r + reach;
+            if (dx * dx + dy * dy <= rr * rr) { return it; }
+        }
+        return null;
+    }
+
+    void OnHit(Item it) {
+        this.hook = HBack;
+        if (it.kind == KTnt || it.kind == KGas) {
+            it.alive = false;
+            this.Explode(it.x, it.y, 0, it.kind == KGas);
+            return;
+        }
+        if (it.kind == KIce && it.hp > 0) {
+            it.hp = 0;
+            if (!this.silent) {
+                this.fx.Burst(it.x, it.y, 22, 0xFFCDEBFF, 260, 4);
+                this.fx.Text(it.x, it.y - it.r - 10, "冰壳碎了", 0xFFCDEBFF, 20);
+                this.fx.Shake(3);
+                Au.Clank();
+            }
+            return;
+        }
+        it.alive = false;
+        this.held = it;
+        if (this.magnetT > 0) { this.MagnetPull(it.x, it.y, it); }
+        this.pullShake = Math.Min(1, 0.3 + it.weight * 0.08);
+        this.grabFlash = 1;
+        if (!this.silent) {
+            if (it.kind == KRockS || it.kind == KRockL || it.kind == KBone) {
+                Au.Clank();
+                this.fx.Burst(it.x, it.y, 8, 0xFF8C7B6B, 160, 3.5);
+            } else {
+                Au.Grab();
+                this.fx.Burst(it.x, it.y, 10, 0xFFFFE28A, 180, 3);
+            }
+            this.fx.Shake(1.5 + it.weight * 0.35);
+        }
+    }
+
+    public void Explode(double x, double y, int depth, bool gas) {
+        if (!this.silent) {
+            this.fx.Burst(x, y, 50, gas ? 0xFFB07AFF : 0xFFFF8A2A, 520, 7);
+            this.fx.Burst(x, y, 26, gas ? 0xFF9AF07A : 0xFFFFE07A, 300, 5);
+            this.fx.Burst(x, y, 24, 0xFF4A3A30, 380, 8);
+            this.fx.Shake(16);
+            this.fx.Flash(gas ? 0xFFD0B0FF : 0xFFFFD080, 1.0);
+            if (depth == 0) { Au.Boom(); this.boomX = x; this.boomY = y; this.boomT = 0; this.boomCol = gas ? 0xFFC8A0FF : 0xFFFFE0A0; }
+        }
+        this.stBoom = this.stBoom + 1;
+        double rad = gas ? 165 : 120;
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            Item o = this.items[i];
+            if (!o.alive || o.kind == KHeart) { continue; }
+            double dx = o.x - x; double dy = o.y - y;
+            if (dx * dx + dy * dy > rad * rad) { continue; }
+            o.alive = false;
+            if ((o.kind == KTnt || o.kind == KGas) && depth < 8) { this.Explode(o.x, o.y, depth + 1, o.kind == KGas); }
+            else if (!this.silent) { this.fx.Burst(o.x, o.y, 10, 0xFF6A5A4A, 200, 5); }
+        }
+        if (depth == 0) {
+            if (!this.silent) { this.fx.Text(x, y - 20, "轰!", gas ? 0xFFC8A0FF : 0xFFFF8A3A, 34); }
+            this.streak = 0;
+        }
+    }
+
+    bool Valuable(int kind) {
+        return kind == KGoldS || kind == KGoldM || kind == KGoldL || kind == KDiamond || kind == KCrystal || kind == KCart
+            || kind == KFish || kind == KIce || kind == KHeart || kind == KMagnet;
+    }
+
+    // 单件入账价值（含加成），label/col 为飘字
+    int ValueOf(Item it, out string label, out int col) {
+        label = ""; col = 0xFFFFE07A;
+        int kind = it.kind;
+        int val = it.value;
+        if (kind == KBag) {
+            int roll = it.content;
+            if (this.luck) { roll = roll / 2 + 50; }
+            if (roll < 12) { val = 5 + roll; label = "一袋沙子"; col = 0xFFC8B8A0; }
+            else if (roll < 30) { this.dynamite = Math.Min(5, this.dynamite + 1); val = 0; label = "炸药 +1"; col = 0xFFFF9A5A; }
+            else if (roll < 42) { this.strength = true; val = 0; label = "大力水!收线加速"; col = 0xFF7AE0FF; }
+            else { val = ((80 + (roll - 42) * (this.luck ? 13 : 9)) / 10) * 10; label = "钱袋"; }
+            if (!this.silent) { Au.Bag(); }
+        }
+        if (kind == KDiamond) { this.stDiamond = this.stDiamond + 1; if (this.polish) { val = val * 3 / 2; } }
+        if ((kind == KRockS || kind == KRockL) && this.rockBook) { val = val * 4; }
+        if (kind == KPangolin && it.carry) { this.stPangGem = this.stPangGem + 1; label = "宝石穿山甲"; }
+        if (kind == KIce) { this.stIce = this.stIce + 1; }
+        if (kind == KHeart) { this.stHeart = true; label = "金脉之心!"; col = 0xFFFFB040; }
+        if (kind == KMagnet) { this.magnetT = 12; label = "磁力 12 秒"; col = 0xFF9AC8FF; }
+        if (kind == KRune) {
+            if (!this.runeBroken && it.seq == this.runeNext) {
+                val = 150 * it.seq;
+                this.runeNext = this.runeNext + 1;
+                label = "符文 " + Convert.ToString(it.seq);
+                col = 0xFF9AF0E0;
+                if (this.runeNext > this.runeCount) { val = val + 800; label = "符文共鸣!"; this.stRuneSet = true; }
+            } else {
+                this.runeBroken = true; val = 10; label = "顺序错了，符文碎裂"; col = 0xFFC8B8A0;
+                this.failHint = "符文石要按石头上的数字 1→2→3 抓";
+            }
+        }
+        if (kind == KRockS || kind == KRockL || kind == KBone) { this.stJunk = this.stJunk + 1; }
+        return val;
+    }
+
+    void Land() {
+        Item it = this.held;
+        this.held = null;
+        if (it == null && this.extras.Count == 0) { return; }
+        double cx = AX; double cy = AY + 76;
+        int total = 0;
+        string label = ""; int col = 0xFFFFE07A;
+        bool anyValuable = false; bool anyJunk = false;
+        if (it != null) {
+            this.grabbed = this.grabbed + 1;
+            total = this.ValueOf(it, out label, out col);
+            if (this.Valuable(it.kind) || (it.kind == KPangolin && it.carry) || (it.kind == KBag && total >= 80) || (it.kind == KRune && total > 10)) { anyValuable = true; }
+            else if (it.kind != KBag) { anyJunk = true; }
+        }
+        for (int i = 0; i < this.extras.Count; i = i + 1) {
+            string l2; int c2;
+            total = total + this.ValueOf(this.extras[i], out l2, out c2);
+            anyValuable = true;
+        }
+        int multi = this.extras.Count + (it != null ? 1 : 0);
+        if (multi > this.stMagnetMulti) { this.stMagnetMulti = multi; }
+        if (this.extras.Count > 0) { label = "磁吸 ×" + Convert.ToString(multi); col = 0xFF9AC8FF; }
+        this.extras.Clear();
+        if (anyValuable && !anyJunk) {
+            this.streak = this.streak + 1;
+            if (this.streak >= 3) { total = total + total * Math.Min(5, this.streak - 2) / 10; }
+            if (this.streak > this.stMaxStreak) { this.stMaxStreak = this.streak; }
+        } else if (anyJunk) {
+            this.streak = 0;
+        }
+        if (total > 0) {
+            this.money = this.money + total;
+            if (total > this.bestGrab) { this.bestGrab = total; }
+            if (!this.silent) {
+                string t = "+$" + Convert.ToString(total);
+                if (label != "") { t = label + " " + t; }
+                if (this.streak >= 3 && anyValuable) { t = t + "  连抓×" + Convert.ToString(this.streak); }
+                this.fx.Text(cx, cy, t, col, 26);
+                if (it != null && (it.kind == KDiamond || it.kind == KCrystal || it.kind == KRune)) { Au.Gem(); } else if (anyValuable) { Au.Gold(); } else { Au.Rock(); }
+                Au.Cash();
+                if (anyValuable) { this.fx.Burst(cx, cy, 18, 0xFFFFD84A, 260, 3.5); }
+            }
+        } else if (label != "" && !this.silent) {
+            this.fx.Text(cx, cy, label, col, 24);
+        }
+    }
+
+    // ---------------- 机器人 ----------------
+    // skill：每帧对准好目标时放钩的概率；sloppy：随手乱放的概率
+    public void BotStep(KRng r, double skill, double sloppy) {
+        if (this.over) { return; }
+        if (this.hook == HSwing) {
+            Item f = this.RayFirst();
+            bool good = false;
+            if (f != null) {
+                int k = f.kind;
+                good = this.Valuable(k) || k == KBag || (k == KPangolin && f.carry) || (k == KRune && f.seq == this.runeNext && !this.runeBroken);
+                if (k == KHeart && this.timeLeft < 25) { good = false; }
+                if (k == KGoldL && this.timeLeft < 6) { good = false; }
+            }
+            if (good && this.VentDanger()) { good = false; }
+            if (sloppy > 0 && r.Unit() < sloppy) { this.Fire(); }
+            else if (good && r.Unit() < skill) { this.Fire(); }
+            else if (f != null && !good && this.timeLeft < 12 && r.Unit() < 0.01) { this.Fire(); }
+        } else if (this.hook == HBack && this.held != null && this.dynamite > 0) {
+            int k = this.held.kind;
+            if ((k == KRockL || (k == KRockS && this.timeLeft < 20)) && this.len > 260) { this.UseDynamite(); }
+        }
+    }
+
+    // 当前摆角放钩会不会撞上即将喷发的熔岩（机器人用；玩家靠看烟）
+    public bool VentDanger() {
+        for (int v = 0; v < this.vents.Count; v = v + 1) {
+            Vent vt = this.vents[v];
+            double dx = Math.Sin(this.angle); double dy = Math.Cos(this.angle);
+            if (dy < 0.01) { continue; }
+            double l = (330 - AY) / dy;
+            double px = AX + dx * l;
+            double lb = (720 - AY) / dy;
+            double px2 = AX + dx * lb;
+            double lo = Math.Min(px, px2) - 30; double hi = Math.Max(px, px2) + 30;
+            if (vt.x < lo || vt.x > hi) { continue; }
+            double c = vt.t % vt.period;
+            double until = (vt.period - 1.2) - c;
+            if (vt.Erupt() || until < 2.2) { return true; }
+        }
+        return false;
+    }
+
+    // 机器人试玩：返回在无升级、无补给条件下 60 秒能挣多少（多种子取中位数）
+    public static int BotScore(LevelSpec s, int seed, double skill, double sloppy, int claw, int reel, int lamp) {
+        World w = new World(new Kit.Fx());
+        w.silent = true;
+        w.upClaw = claw; w.upReel = reel; w.upLamp = lamp;
+        w.dynamite = 1;
+        w.StartLevel(s, 999999);
+        KRng r = new KRng(seed);
+        double t = 0;
+        while (!w.over && t < 200) {
+            w.BotStep(r, skill, sloppy);
+            w.Update(1.0 / 30);
+            t = t + 1.0 / 30;
+        }
+        return w.money;
+    }
+
+    // 标定：按机器人中位收入 × 关卡系数定出目标与星级线
+    public static int[] Calibrate(LevelSpec s) {
+        int[] sc = new int[5];
+        for (int i = 0; i < 5; i = i + 1) { sc[i] = World.BotScore(s, 1000 + i * 37, 0.06, 0, 0, 0, 0); }
+        // 排序取中位
+        for (int i = 0; i < 5; i = i + 1) { for (int j = i + 1; j < 5; j = j + 1) { if (sc[j] < sc[i]) { int tmp = sc[i]; sc[i] = sc[j]; sc[j] = tmp; } } }
+        int med = sc[2];
+        int t1 = World.Round10(med * s.targetFrac);
+        int t2 = World.Round10(med * (s.targetFrac + 0.2));
+        int t3 = World.Round10(med * (s.targetFrac + 0.42));
+        return new int[] { t1, t2, t3, med };
+    }
+    static int Round10(double v) { return ((int)(v / 10)) * 10; }
+
+    // ---------------- 商店 ----------------
+    public static string OfferName(int k) {
+        string[] n = new string[] { "炸药", "大力水", "四叶草", "宝石抛光膏", "岩石图鉴", "怀表" };
+        return n[k];
+    }
+    public static string OfferDesc(int k) {
+        string[] n = new string[] {
+            "收线时按 ↑ 炸掉钩上的东西，空钩立刻收回",
+            "本关收线速度 ×1.65，重物也拉得动",
+            "本关神秘袋只开好东西，钱袋更鼓",
+            "本关钻石价值 ×1.5",
+            "本关石头价值 ×4，石头也是钱",
+            "本关多 15 秒" };
+        return n[k];
+    }
+    // 无尽模式局内商店（花局内金钱）
+    public void MakeShop() {
+        this.offers.Clear();
+        this.ClearBuffs();
+        KRng r = new KRng(31337 + this.level * 977);
+        List<int> pool = new List<int>();
+        pool.Add(1); pool.Add(2); pool.Add(3); pool.Add(4); pool.Add(5);
+        this.offers.Add(new Offer(0, 30 + this.level * 12 + r.Range(40)));
+        for (int i = 0; i < 3; i = i + 1) {
+            int j = r.Range(pool.Count);
+            int k = pool[j];
+            pool.RemoveAt(j);
+            int[] basePrice = new int[] { 0, 120, 80, 150, 40, 110 };
+            int p = basePrice[k] + this.level * (10 + r.Range(20)) + r.Range(60);
+            this.offers.Add(new Offer(k, (p / 5) * 5));
+        }
+    }
+    public bool Buy(int i) {
+        Offer o = this.offers[i];
+        if (o.sold || this.money < o.price) { return false; }
+        if (o.kind == 0 && this.dynamite >= 5) { return false; }
+        this.money = this.money - o.price;
+        this.Apply(o);
+        return true;
+    }
+    public void Apply(Offer o) {
+        o.sold = o.kind != 0;
+        if (o.kind == 0) { this.dynamite = this.dynamite + 1; }
+        else if (o.kind == 1) { this.strength = true; }
+        else if (o.kind == 2) { this.luck = true; }
+        else if (o.kind == 3) { this.polish = true; }
+        else if (o.kind == 4) { this.rockBook = true; }
+        else if (o.kind == 5) { this.clock = true; }
+    }
+}

@@ -1,0 +1,329 @@
+using System;
+using System.IO;
+using System.Media;
+using System.Collections.Generic;
+using Kit;
+
+// 金爪矿场的程序化音效与配乐：启动时合成 WAV 到临时目录再加载，零外部素材。
+// 配乐是轻快的拨弦乡村小调（大调五声 + 低音"嘭-嚓"），与 Kit 的古筝配乐区分。
+public class Au {
+    const int Rate = 22050;
+    static bool ok;
+    static bool muted;
+    static AudioClip sClick;
+    static AudioClip sLaunch;
+    static AudioClip sClank;
+    static AudioClip sGrab;
+    static AudioClip sGold;
+    static AudioClip sGem;
+    static AudioClip sRock;
+    static AudioClip sBoom;
+    static AudioClip sCash;
+    static AudioClip sTick;
+    static AudioClip sRatchet;
+    static AudioClip sWin;
+    static AudioClip sLose;
+    static AudioClip sBuy;
+    static AudioClip sDeny;
+    static AudioClip sBag;
+    static AudioClip music;
+    static AudioVoice musicVoice;
+    static KRng rng;
+    static AudioClip sAch;
+    public static double sfxVol = 0.9;
+    static double musicVol = 0.8;
+
+    public static void Init() {
+        if (Environment.GetEnvironmentVariable("KIT_MUTE") == "1") { Au.muted = true; return; }
+        if (!Audio.Open()) { return; }
+        Au.rng = new KRng(9137);
+        string dir = Path.Combine(Path.GetTempPath(), "zan-goldclaw-sfx-v2");
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        Au.sClick = Au.Make(dir, "click", Au.Blip(980, 0.06, 0.45, 60));
+        Au.sLaunch = Au.Make(dir, "launch", Au.Whoosh(0.22));
+        Au.sClank = Au.Make(dir, "clank", Au.Clank(0.25));
+        Au.sGrab = Au.Make(dir, "grab", Au.Thud(0.18));
+        Au.sGold = Au.Make(dir, "gold", Au.Ding(1318.5, 1975.5, 0.5));
+        Au.sGem = Au.Make(dir, "gem", Au.Arp(new double[] { 1567.98, 2093.0, 2637.0, 3136.0 }, 0.05, 0.7));
+        Au.sRock = Au.Make(dir, "rock", Au.Thud(0.3));
+        Au.sBoom = Au.Make(dir, "boom", Au.Boom(1.0));
+        Au.sCash = Au.Make(dir, "cash", Au.Arp(new double[] { 1046.5, 1318.5, 1568.0 }, 0.045, 0.45));
+        Au.sTick = Au.Make(dir, "tick", Au.Blip(1760, 0.05, 0.5, 80));
+        Au.sRatchet = Au.Make(dir, "ratchet", Au.Ratchet(0.035));
+        Au.sWin = Au.Make(dir, "win", Au.Chord(new double[] { 392.0, 493.88, 587.33, 783.99, 987.77, 1174.66 }, 1.6, 0.08));
+        Au.sLose = Au.Make(dir, "lose", Au.Chord(new double[] { 392.0, 369.99, 349.23, 293.66 }, 1.5, 0.2));
+        Au.sBuy = Au.Make(dir, "buy", Au.Arp(new double[] { 783.99, 1174.66 }, 0.06, 0.4));
+        Au.sDeny = Au.Make(dir, "deny", Au.Blip(180, 0.18, 0.5, 14));
+        Au.sBag = Au.Make(dir, "bag", Au.Whoosh(0.15));
+        Au.sAch = Au.Make(dir, "ach", Au.Arp(new double[] { 1046.5, 1318.5, 1568.0, 2093.0, 2637.0 }, 0.07, 0.9));
+        Au.music = Au.Make(dir, "music", Au.Music());
+        Au.ok = true;
+    }
+
+    static AudioClip Make(string dir, string name, float[] pcm) {
+        string path = Path.Combine(dir, name + ".wav");
+        File.WriteAllBytes(path, Au.Wav(pcm));
+        return AudioClip.LoadWav(path);
+    }
+    static void P(AudioClip c, double gain) {
+        if (!Au.ok || Au.muted || c == null || !c.IsValid()) { return; }
+        if (Au.sfxVol <= 0.001) { return; }
+        c.Play(gain * Au.sfxVol, 0);
+    }
+    public static void Click() { Au.P(Au.sClick, 0.4); }
+    public static void Launch() { Au.P(Au.sLaunch, 0.45); }
+    public static void Clank() { Au.P(Au.sClank, 0.5); }
+    public static void Grab() { Au.P(Au.sGrab, 0.6); }
+    public static void Gold() { Au.P(Au.sGold, 0.5); }
+    public static void Gem() { Au.P(Au.sGem, 0.5); }
+    public static void Rock() { Au.P(Au.sRock, 0.6); }
+    public static void Boom() { Au.P(Au.sBoom, 0.85); }
+    public static void Cash() { Au.P(Au.sCash, 0.45); }
+    public static void Tick() { Au.P(Au.sTick, 0.45); }
+    public static void Ratchet() { Au.P(Au.sRatchet, 0.22); }
+    public static void Win() { Au.P(Au.sWin, 0.6); }
+    public static void Lose() { Au.P(Au.sLose, 0.6); }
+    public static void Buy() { Au.P(Au.sBuy, 0.5); }
+    public static void Deny() { Au.P(Au.sDeny, 0.5); }
+    public static void Bag() { Au.P(Au.sBag, 0.5); }
+    public static void Ach() { Au.P(Au.sAch, 0.55); }
+    public static void SetMusicVol(double v) {
+        Au.musicVol = v;
+        if (Au.musicVoice != null && Au.musicVoice.IsValid()) { Au.musicVoice.SetGain(0.26 * v); }
+    }
+    public static void StartMusic() {
+        if (!Au.ok || Au.musicVoice != null) { return; }
+        Au.musicVoice = Au.music.PlayLooping(0.26 * Au.musicVol);
+        if (Au.muted) { Audio.SetVolume(0.0); }
+    }
+    public static bool ToggleMute() {
+        Au.muted = !Au.muted;
+        if (Au.ok) { Audio.SetVolume(Au.muted ? 0.0 : 1.0); }
+        return Au.muted;
+    }
+    public static bool Muted() { return Au.muted; }
+
+    // ---------- 合成 ----------
+    static float[] Buf(double sec) { return new float[(int)(sec * Rate)]; }
+
+    static float[] Blip(double f, double sec, double amp, double decay) {
+        float[] b = Au.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double env = Math.Exp(-t * decay);
+            double sq = Math.Sin(2 * Math.PI * f * t) + 0.25 * Math.Sin(4 * Math.PI * f * t);
+            b[i] = (float)(sq * env * amp);
+        }
+        return b;
+    }
+    static float[] Whoosh(double sec) {
+        float[] b = Au.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Au.rng.Unit() * 2 - 1;
+            double k = 0.08 + 0.4 * (t / sec);
+            lp = lp + (n - lp) * k;
+            double env = Math.Sin(Math.PI * t / sec);
+            b[i] = (float)(lp * env * 0.9);
+        }
+        return b;
+    }
+    // 金属撞石：两个不谐和泛音 + 噪声击
+    static float[] Clank(double sec) {
+        float[] b = Au.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double s = Math.Sin(2 * Math.PI * 820 * t) * Math.Exp(-t * 26) + 0.6 * Math.Sin(2 * Math.PI * 1347 * t) * Math.Exp(-t * 34);
+            double n = (Au.rng.Unit() * 2 - 1) * Math.Exp(-t * 90);
+            b[i] = (float)((s * 0.5 + n * 0.6) * 0.7);
+        }
+        return b;
+    }
+    static float[] Thud(double sec) {
+        float[] b = Au.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 120 * Math.Exp(-t * 14) + 55;
+            double body = Math.Sin(2 * Math.PI * f * t) * Math.Exp(-t * 16);
+            double n = Au.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.15;
+            b[i] = (float)Au.Tanh((body + lp * Math.Exp(-t * 40) * 1.4) * 1.5) * 0.8f;
+        }
+        return b;
+    }
+    static float[] Ratchet(double sec) {
+        float[] b = Au.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = (Au.rng.Unit() * 2 - 1) * Math.Exp(-t * 160);
+            double s = Math.Sin(2 * Math.PI * 2400 * t) * Math.Exp(-t * 120);
+            b[i] = (float)((n * 0.6 + s * 0.4) * 0.8);
+        }
+        return b;
+    }
+    static float[] Boom(double sec) {
+        float[] b = Au.Buf(sec);
+        double lp = 0; double lp2 = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Au.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * (0.05 + 0.35 * Math.Exp(-t * 10));
+            lp2 = lp2 + (lp - lp2) * 0.3;
+            double sub = Math.Sin(2 * Math.PI * (70 * Math.Exp(-t * 3) + 28) * t) * Math.Exp(-t * 4.5);
+            b[i] = (float)Au.Tanh((lp2 * 3.4 * Math.Exp(-t * 3.5) + sub) * 1.5) * 0.9f;
+        }
+        return b;
+    }
+    static float[] Ding(double f1, double f2, double sec) {
+        float[] b = Au.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double s = Math.Sin(2 * Math.PI * f1 * t) * Math.Exp(-t * 9);
+            double t2 = t - 0.06;
+            if (t2 > 0) { s = s + 0.8 * Math.Sin(2 * Math.PI * f2 * t2) * Math.Exp(-t2 * 7); }
+            s = s + 0.15 * Math.Sin(2 * Math.PI * f1 * 2.76 * t) * Math.Exp(-t * 30);
+            b[i] = (float)(s * 0.4);
+        }
+        return b;
+    }
+    static float[] Arp(double[] fs, double step, double sec) {
+        float[] b = Au.Buf(sec);
+        for (int k = 0; k < fs.Length; k = k + 1) {
+            int off = (int)(k * step * Rate);
+            for (int i = 0; i + off < b.Length; i = i + 1) {
+                double t = (double)i / Rate;
+                double s = Math.Sin(2 * Math.PI * fs[k] * t) * Math.Exp(-t * 11);
+                b[i + off] = b[i + off] + (float)(s * 0.32);
+            }
+        }
+        return b;
+    }
+    static float[] Chord(double[] fs, double sec, double stagger) {
+        float[] b = Au.Buf(sec);
+        for (int k = 0; k < fs.Length; k = k + 1) {
+            float[] p = Au.Pluck(fs[k], sec, 0.42, 0.996);
+            int off = (int)(stagger * k * Rate);
+            for (int i = 0; i + off < b.Length && i < p.Length; i = i + 1) { b[i + off] = b[i + off] + p[i] * 0.5f; }
+        }
+        return b;
+    }
+    // Karplus-Strong 拨弦（似班卓/吉他）
+    static float[] Pluck(double f, double sec, double amp, double damp) {
+        float[] b = Au.Buf(sec);
+        int n = (int)(Rate / f);
+        if (n < 2) { n = 2; }
+        double[] ring = new double[n];
+        for (int i = 0; i < n; i = i + 1) { ring[i] = Au.rng.Unit() * 2 - 1; }
+        int idx = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double cur = ring[idx];
+            int nx = idx + 1;
+            if (nx >= n) { nx = 0; }
+            ring[idx] = 0.5 * (cur + ring[nx]) * damp;
+            idx = nx;
+            double t = (double)i / Rate;
+            double attack = t < 0.003 ? t / 0.003 : 1.0;
+            b[i] = (float)(cur * amp * attack);
+        }
+        return b;
+    }
+
+    // 配乐：G 大调五声，116 BPM，8 小节循环。低音嘭-嚓 + 拨弦旋律 + 轻刷
+    static float[] Music() {
+        double bpm = 116;
+        double beat = 60.0 / bpm;
+        int bars = 8;
+        double sec = bars * 4 * beat;
+        float[] b = Au.Buf(sec);
+        double[] sc = new double[] { 196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99 };
+        int[] root = new int[] { 0, 0, 3, 0, 4, 3, 0, 3 };
+        int[] mel = new int[] {
+            5, 6, 7, -1, 7, 6, 5, 3,
+            4, -1, 5, 3, 2, -1, -1, -1,
+            5, 6, 7, 8, 9, 8, 7, -1,
+            8, -1, 7, 6, 5, -1, -1, -1,
+            7, -1, 8, 7, 6, 5, 4, -1,
+            5, 6, 5, 3, 4, -1, 3, -1,
+            5, 6, 7, -1, 8, 7, 6, 5,
+            6, -1, 4, 3, 5, -1, -1, -1 };
+        for (int bar = 0; bar < bars; bar = bar + 1) {
+            double t0 = bar * 4 * beat;
+            int r = root[bar];
+            for (int q = 0; q < 4; q = q + 1) {
+                double tb = t0 + q * beat;
+                if (q % 2 == 0) {
+                    int note = q == 0 ? r : (r + 2 > 10 ? 10 : r + 2);
+                    Au.Mix(b, Au.Pluck(sc[note] / 2, beat * 1.2, 0.6, 0.993), tb, 0.6);
+                } else {
+                    // "嚓"：短噪声刷弦 + 三和弦
+                    Au.Mix(b, Au.Brush(0.07), tb, 0.25);
+                    Au.Mix(b, Au.Pluck(sc[r + 3 > 10 ? 10 : r + 3], beat * 0.5, 0.25, 0.985), tb, 0.25);
+                    Au.Mix(b, Au.Pluck(sc[r + 5 > 10 ? 10 : r + 5], beat * 0.5, 0.25, 0.985), tb + 0.01, 0.22);
+                }
+            }
+            for (int s = 0; s < 8; s = s + 1) {
+                int m = mel[bar * 8 + s];
+                if (m < 0) { continue; }
+                double tt = t0 + s * beat / 2;
+                Au.Mix(b, Au.Pluck(sc[m], 0.9, 0.42, 0.995), tt, 0.42);
+            }
+        }
+        int fade = Rate / 25;
+        for (int i = 0; i < fade; i = i + 1) {
+            double g = (double)i / fade;
+            b[i] = (float)(b[i] * g);
+            b[b.Length - 1 - i] = (float)(b[b.Length - 1 - i] * g);
+        }
+        return b;
+    }
+    static float[] Brush(double sec) {
+        float[] b = Au.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Au.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.5;
+            b[i] = (float)((n - lp) * Math.Exp(-t * 45) * 0.8);
+        }
+        return b;
+    }
+    static void Mix(float[] dst, float[] src, double at, double gain) {
+        int off = (int)(at * Rate);
+        for (int i = 0; i < src.Length; i = i + 1) {
+            int j = off + i;
+            if (j >= dst.Length) { j = j - dst.Length; }
+            if (j < 0 || j >= dst.Length) { continue; }
+            dst[j] = dst[j] + (float)(src[i] * gain);
+        }
+    }
+    static double Tanh(double x) {
+        if (x > 9) { return 1; }
+        if (x < -9) { return -1; }
+        double e = Math.Exp(2 * x);
+        return (e - 1) / (e + 1);
+    }
+    static byte[] Wav(float[] pcm) {
+        int n = pcm.Length;
+        byte[] d = new byte[44 + n * 2];
+        Au.Str(d, 0, "RIFF"); Au.I32(d, 4, 36 + n * 2); Au.Str(d, 8, "WAVE"); Au.Str(d, 12, "fmt ");
+        Au.I32(d, 16, 16); Au.I16(d, 20, 1); Au.I16(d, 22, 1); Au.I32(d, 24, Rate); Au.I32(d, 28, Rate * 2);
+        Au.I16(d, 32, 2); Au.I16(d, 34, 16); Au.Str(d, 36, "data"); Au.I32(d, 40, n * 2);
+        for (int i = 0; i < n; i = i + 1) {
+            double v = pcm[i];
+            if (v > 1) { v = 1; }
+            if (v < -1) { v = -1; }
+            int s = (int)(v * 32000);
+            d[44 + i * 2] = (byte)(s & 255);
+            d[45 + i * 2] = (byte)((s >> 8) & 255);
+        }
+        return d;
+    }
+    static void Str(byte[] d, int at, string s) { for (int i = 0; i < 4; i = i + 1) { d[at + i] = (byte)s[i]; } }
+    static void I32(byte[] d, int at, int v) {
+        d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255);
+        d[at + 2] = (byte)((v >> 16) & 255); d[at + 3] = (byte)((v >> 24) & 255);
+    }
+    static void I16(byte[] d, int at, int v) { d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255); }
+}

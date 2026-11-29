@@ -1,4 +1,4 @@
 name = goldminer
 type = gui
-entry = src/main.zan
+entry = src/GmApp.zan
 target = exe

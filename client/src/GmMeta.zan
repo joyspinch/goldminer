@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 成就定义
+public class Ach {
+    public string name; public string desc; public string stat; public int goal;
+    public Ach(string n, string d, string s, int g) { this.name = n; this.desc = d; this.stat = s; this.goal = g; }
+}
+
+// 局外存档：金币、关卡星级、升级、皮肤、成就、统计、设置、无尽/每日记录。
+// 每次结算、购买、改设置都立即落盘（Store.Save 整文件重写）。
+public class Profile {
+    Store store;
+    public int coins;
+    public int[] stars;      // 1..30
+    public int[] best;       // 每关最佳收入
+    public int upClaw; public int upReel; public int upLamp; public int upPack;
+    public int skin; public int skinsOwned = 1;
+    public int achMask;
+    public int achSeen;
+    public bool tutorialDone;
+    public double musicVol = 0.8; public double sfxVol = 0.9;
+    public bool aimLine = true; public bool shake = true;
+    public int endlessBest; public int runDepth; public int runMoney; public int runDyn;
+    public int dailyDay; public int dailyBest; public int dailyDoneDay;
+    public List<string> statKeys;
+    public List<int> statVals;
+    public static List<Ach> achs;
+
+    public static int[] UpCost(int which) {
+        if (which == 3) { return new int[] { 600, 1800, 4200 }; }
+        return new int[] { 400, 1000, 2200, 4200, 7500 };
+    }
+    public static int UpMax(int which) { return which == 3 ? 3 : 5; }
+    public static string UpName(int w) { string[] n = new string[] { "钩爪", "绞盘", "矿灯", "炸药袋" }; return n[w]; }
+    public static string UpDesc(int w, int lv) {
+        if (w == 0) { return "抓取范围 +" + Convert.ToString(lv * 3) + "，重物减重 " + Convert.ToString(lv * 6) + "%"; }
+        if (w == 1) { return "收线 +" + Convert.ToString(lv * 8) + "%，出钩 +" + Convert.ToString(lv * 6) + "%"; }
+        if (w == 2) {
+            string s = "瞄准线 " + Convert.ToString(100 + lv * 70) + " 像素";
+            if (lv >= 2) { s = s + "·标出目标"; }
+            if (lv >= 4) { s = s + "·透视神秘袋"; }
+            if (lv >= 5) { s = s + "·+5 秒"; }
+            return s;
+        }
+        return "每关开局带 " + Convert.ToString(1 + lv) + " 根炸药";
+    }
+    public int UpLevel(int w) { if (w == 0) { return this.upClaw; } if (w == 1) { return this.upReel; } if (w == 2) { return this.upLamp; } return this.upPack; }
+    public void SetUp(int w, int v) { if (w == 0) { this.upClaw = v; } else if (w == 1) { this.upReel = v; } else if (w == 2) { this.upLamp = v; } else { this.upPack = v; } }
+
+    public static string SkinName(int i) { string[] n = new string[] { "老矿工", "牛仔", "绅士", "潜水员", "熔岩骑士", "金冠矿王" }; return n[i]; }
+    public static string SkinCond(int i) {
+        string[] n = new string[] { "初始", "累计 15 颗星", "金币 3000 购买", "通关幽晶洞（第 18 关）", "通关熔金渊（第 24 关）", "集齐 80 颗星" };
+        return n[i];
+    }
+
+    public Profile(string file) {
+        this.store = new Store("zan-goldclaw", file);
+        this.stars = new int[Levels.Count + 1];
+        this.best = new int[Levels.Count + 1];
+        this.statKeys = new List<string>();
+        this.statVals = new List<int>();
+        Profile.InitAchs();
+        this.Load();
+    }
+
+    public static void InitAchs() {
+        if (Profile.achs != null) { return; }
+        List<Ach> a = new List<Ach>();
+        a.Add(new Ach("第一桶金", "抓到第一件东西", "grab", 1));
+        a.Add(new Ach("开工大吉", "通过第 1 关", "clear", 1));
+        a.Add(new Ach("三星矿工", "任意一关拿到 3 星", "star3", 1));
+        a.Add(new Ach("黄土坡毕业", "通关第 6 关", "clear", 6));
+        a.Add(new Ach("峡谷行者", "通关第 12 关", "clear", 12));
+        a.Add(new Ach("晶洞探险家", "通关第 18 关", "clear", 18));
+        a.Add(new Ach("火中取金", "通关第 24 关", "clear", 24));
+        a.Add(new Ach("金脉之主", "通关第 30 关", "clear", 30));
+        a.Add(new Ach("星光点点", "累计 30 颗星", "stars", 30));
+        a.Add(new Ach("满天星", "累计 60 颗星", "stars", 60));
+        a.Add(new Ach("完美矿场", "集齐 90 颗星", "stars", 90));
+        a.Add(new Ach("钻石猎人", "累计抓到 25 颗钻石", "diamond", 25));
+        a.Add(new Ach("手感火热", "单关连抓 ×5", "streak", 5));
+        a.Add(new Ach("停不下来", "单关连抓 ×9", "streak", 9));
+        a.Add(new Ach("爆破专家", "累计引爆 40 次", "boom", 40));
+        a.Add(new Ach("拆迁队", "累计使用 15 根炸药", "dyn", 15));
+        a.Add(new Ach("宝石大盗", "抓到 5 只抱宝石的穿山甲", "pang", 5));
+        a.Add(new Ach("符文共鸣", "按顺序抓齐一组符文石", "rune", 1));
+        a.Add(new Ach("磁力全开", "一钩带回 3 件以上", "magnet", 3));
+        a.Add(new Ach("破冰者", "累计抓到 12 块冰封金", "ice", 12));
+        a.Add(new Ach("金脉之心", "把金脉之心拉上来", "heart", 1));
+        a.Add(new Ach("深挖 100 米", "无尽模式到达第 10 层", "deep", 10));
+        a.Add(new Ach("深挖 200 米", "无尽模式到达第 20 层", "deep", 20));
+        a.Add(new Ach("每日一挖", "完成 1 次每日矿井", "daily", 1));
+        a.Add(new Ach("日日不辍", "完成 7 次每日矿井", "daily", 7));
+        a.Add(new Ach("小金库", "累计赚取 50000 金币", "earned", 50000));
+        a.Add(new Ach("精益求精", "任意一项升级升满", "maxup", 1));
+        a.Add(new Ach("衣柜", "拥有 3 套皮肤", "skins", 3));
+        a.Add(new Ach("一尘不染", "一关不抓任何石头和骨头并过关", "clean", 1));
+        a.Add(new Ach("火场逃生", "熔金渊关卡中绳子一次没烧断并过关", "noburn", 1));
+        Profile.achs = a;
+    }
+
+    void Load() {
+        Store s = this.store;
+        this.coins = s.GetInt("coins", 0);
+        for (int i = 1; i <= Levels.Count; i = i + 1) {
+            this.stars[i] = s.GetInt("s" + Convert.ToString(i), 0);
+            this.best[i] = s.GetInt("b" + Convert.ToString(i), 0);
+        }
+        this.upClaw = s.GetInt("upClaw", 0); this.upReel = s.GetInt("upReel", 0);
+        this.upLamp = s.GetInt("upLamp", 0); this.upPack = s.GetInt("upPack", 0);
+        this.skin = s.GetInt("skin", 0); this.skinsOwned = s.GetInt("skinsOwned", 1);
+        this.achMask = s.GetInt("ach", 0); this.achSeen = s.GetInt("achSeen", 0);
+        this.tutorialDone = s.GetInt("tut", 0) == 1;
+        this.musicVol = s.GetInt("musicVol", 80) / 100.0; this.sfxVol = s.GetInt("sfxVol", 90) / 100.0;
+        this.aimLine = s.GetInt("aim", 1) == 1; this.shake = s.GetInt("shake", 1) == 1;
+        this.endlessBest = s.GetInt("endlessBest", 0);
+        this.runDepth = s.GetInt("runDepth", 0); this.runMoney = s.GetInt("runMoney", 0); this.runDyn = s.GetInt("runDyn", 1);
+        this.dailyDay = s.GetInt("dailyDay", 0); this.dailyBest = s.GetInt("dailyBest", 0); this.dailyDoneDay = s.GetInt("dailyDone", 0);
+        string[] ks = new string[] { "grab", "diamond", "boom", "dyn", "pang", "ice", "daily", "earned", "streak", "magnet", "rune", "heart", "clean", "noburn", "plays" };
+        for (int i = 0; i < ks.Length; i = i + 1) { this.statKeys.Add(ks[i]); this.statVals.Add(s.GetInt("st_" + ks[i], 0)); }
+    }
+
+    public void Save() {
+        Store s = this.store;
+        s.SetInt("coins", this.coins);
+        for (int i = 1; i <= Levels.Count; i = i + 1) {
+            s.SetInt("s" + Convert.ToString(i), this.stars[i]);
+            s.SetInt("b" + Convert.ToString(i), this.best[i]);
+        }
+        s.SetInt("upClaw", this.upClaw); s.SetInt("upReel", this.upReel); s.SetInt("upLamp", this.upLamp); s.SetInt("upPack", this.upPack);
+        s.SetInt("skin", this.skin); s.SetInt("skinsOwned", this.skinsOwned);
+        s.SetInt("ach", this.achMask); s.SetInt("achSeen", this.achSeen);
+        s.SetInt("tut", this.tutorialDone ? 1 : 0);
+        s.SetInt("musicVol", (int)Math.Round(this.musicVol * 100)); s.SetInt("sfxVol", (int)Math.Round(this.sfxVol * 100));
+        s.SetInt("aim", this.aimLine ? 1 : 0); s.SetInt("shake", this.shake ? 1 : 0);
+        s.SetInt("endlessBest", this.endlessBest);
+        s.SetInt("runDepth", this.runDepth); s.SetInt("runMoney", this.runMoney); s.SetInt("runDyn", this.runDyn);
+        s.SetInt("dailyDay", this.dailyDay); s.SetInt("dailyBest", this.dailyBest); s.SetInt("dailyDone", this.dailyDoneDay);
+        for (int i = 0; i < this.statKeys.Count; i = i + 1) { s.SetInt("st_" + this.statKeys[i], this.statVals[i]); }
+        s.Save();
+    }
+
+    public void Reset() {
+        this.coins = 0;
+        for (int i = 0; i <= Levels.Count; i = i + 1) { this.stars[i] = 0; this.best[i] = 0; }
+        this.upClaw = 0; this.upReel = 0; this.upLamp = 0; this.upPack = 0;
+        this.skin = 0; this.skinsOwned = 1; this.achMask = 0; this.achSeen = 0; this.tutorialDone = false;
+        this.endlessBest = 0; this.runDepth = 0; this.runMoney = 0; this.runDyn = 1;
+        this.dailyDay = 0; this.dailyBest = 0; this.dailyDoneDay = 0;
+        for (int i = 0; i < this.statVals.Count; i = i + 1) { this.statVals[i] = 0; }
+        this.Save();
+    }
+
+    public int Stat(string k) { for (int i = 0; i < this.statKeys.Count; i = i + 1) { if (this.statKeys[i] == k) { return this.statVals[i]; } } return 0; }
+    public void AddStat(string k, int v) { for (int i = 0; i < this.statKeys.Count; i = i + 1) { if (this.statKeys[i] == k) { this.statVals[i] = this.statVals[i] + v; return; } } }
+    public void MaxStat(string k, int v) { for (int i = 0; i < this.statKeys.Count; i = i + 1) { if (this.statKeys[i] == k) { if (v > this.statVals[i]) { this.statVals[i] = v; } return; } } }
+
+    public int TotalStars() { int t = 0; for (int i = 1; i <= Levels.Count; i = i + 1) { t = t + this.stars[i]; } return t; }
+    public int Cleared() { int c = 0; for (int i = 1; i <= Levels.Count; i = i + 1) { if (this.stars[i] > 0) { c = i; } else { break; } } return c; }
+    public bool Unlocked(int lv) { return lv <= this.Cleared() + 1; }
+    public int SkinCount() { int n = 0; for (int i = 0; i < 6; i = i + 1) { if ((this.skinsOwned & (1 << i)) != 0) { n = n + 1; } } return n; }
+    public bool MaxedAnyUp() { return this.upClaw >= 5 || this.upReel >= 5 || this.upLamp >= 5 || this.upPack >= 3; }
+
+    // 成就当前进度
+    public int AchProgress(Ach a) {
+        string k = a.stat;
+        if (k == "clear") { return this.Cleared(); }
+        if (k == "stars") { return this.TotalStars(); }
+        if (k == "star3") { for (int i = 1; i <= Levels.Count; i = i + 1) { if (this.stars[i] >= 3) { return 1; } } return 0; }
+        if (k == "deep") { return this.endlessBest; }
+        if (k == "maxup") { return this.MaxedAnyUp() ? 1 : 0; }
+        if (k == "skins") { return this.SkinCount(); }
+        return this.Stat(k);
+    }
+
+    // 检查新解锁：返回新成就名列表（同时自动解锁达成条件的皮肤）
+    public List<string> CheckAll() {
+        List<string> fresh = new List<string>();
+        int ts = this.TotalStars(); int cl = this.Cleared();
+        if (ts >= 15) { this.skinsOwned = this.skinsOwned | 2; }
+        if (cl >= 18) { this.skinsOwned = this.skinsOwned | 8; }
+        if (cl >= 24) { this.skinsOwned = this.skinsOwned | 16; }
+        if (ts >= 80) { this.skinsOwned = this.skinsOwned | 32; }
+        for (int i = 0; i < Profile.achs.Count; i = i + 1) {
+            if ((this.achMask & (1 << i)) != 0) { continue; }
+            Ach a = Profile.achs[i];
+            if (this.AchProgress(a) >= a.goal) { this.achMask = this.achMask | (1 << i); fresh.Add(a.name); }
+        }
+        return fresh;
+    }
+    public int AchCount() { int n = 0; for (int i = 0; i < Profile.achs.Count; i = i + 1) { if ((this.achMask & (1 << i)) != 0) { n = n + 1; } } return n; }
+}
+
+// 日期工具：Unix 天数 ↔ 年月日
+public class Day {
+    public static int Today() { return (int)(DateTime.GetCurrentUnixMilliseconds() / 86400000L); }
+    public static string Format(int days) {
+        // Howard Hinnant civil_from_days
+        int z = days + 719468;
+        int era = (z >= 0 ? z : z - 146096) / 146097;
+        int doe = z - era * 146097;
+        int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        int y = yoe + era * 400;
+        int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        int mp = (5 * doy + 2) / 153;
+        int d = doy - (153 * mp + 2) / 5 + 1;
+        int m = mp < 10 ? mp + 3 : mp - 9;
+        if (m <= 2) { y = y + 1; }
+        return Convert.ToString(y) + "-" + (m < 10 ? "0" : "") + Convert.ToString(m) + "-" + (d < 10 ? "0" : "") + Convert.ToString(d);
+    }
+}

@@ -5,3 +5,8 @@ _scratch/
 # Python 缓存
 __pycache__/
 *.pyc
+legacy/
+*.zpx
+shots/i18n/
+logs/
+.DS_Store

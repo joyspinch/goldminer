@@ -1,0 +1,749 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Game.Foundation.Gui;
+using Kit;
+
+public partial class GmApp : IGuiHostLoop {
+    const int SMenu = 0; const int SMap = 1; const int SPrep = 2; const int SPlay = 3; const int SShop = 4;
+    const int SWork = 5; const int SWard = 6; const int SAch = 7; const int SSet = 8;
+    const string Version = "v3.0";
+
+    int screen;
+    int prevScreen;
+    double time;
+    double transT = 9;
+    World world;
+    Kit.Fx fx;
+    Profile prof;
+    Theme theme;
+    double mx; double my;
+    bool clicked; bool rclicked; bool mouseDown;
+    bool paused; bool pauseSettings;
+    double introT;
+    double resultT = -1;
+    bool resultPassed;
+    int resultStars;
+    int resultCoins;
+    int timeBonus;
+    bool newRecord;
+    double cheerT;
+    double dispMoney;
+    double dispCoins;
+    string toast; double toastT;
+    List<string> achQueue;
+    double achT;
+    // 本关上下文
+    int mode;            // World.ModeCampaign / Endless / Daily
+    int curLevel = 1;    // 战役关号
+    int[] calib;         // 目标 / 2 星 / 3 星 / 机器人中位
+    List<int[]> calibCache;
+    LevelSpec curSpec;
+    bool[] supply;       // 补给勾选（战役/每日开局前）
+    int supplyDyn;
+    int resetStep;
+    int tutStep = -1;
+    double tutT;
+    bool dynTipShown;
+    string tour; int tourStep; double tourWait;
+    public bool tourDone;
+    GuiHost host;
+
+    public void Start(GuiHost h) {
+        this.host = h;
+        if (Environment.GetEnvironmentVariable("KIT_GPU") != "1") { Canvas.SetBackend(0); }
+        this.tour = Environment.GetEnvironmentVariable("GM_TOUR");
+        bool touring = this.tour != null && this.tour != "";
+        if (Environment.GetEnvironmentVariable("GM_SIM") == "1") { GmSim.Run(); if (h != null) { h.RequestStop(); } this.tourDone = true; return; }
+        this.prof = new Profile(touring ? "profile-tour" : "profile");
+        if (touring) { this.prof.Reset(); }
+        Au.sfxVol = this.prof.sfxVol;
+        Au.SetMusicVol(this.prof.musicVol);
+        Au.Init();
+        Au.StartMusic();
+        this.fx = new Kit.Fx();
+        this.world = new World(this.fx);
+        this.achQueue = new List<string>();
+        this.calibCache = new List<int[]>();
+        for (int i = 0; i <= Levels.Count; i = i + 1) { this.calibCache.Add(null); }
+        this.supply = new bool[6];
+        this.theme = Theme.For(0);
+        this.MenuScene();
+    }
+
+    // 主菜单背景：第一关布局，钩爪自己摆
+    void MenuScene() {
+        this.world.silent = true;
+        this.world.money = 0;
+        this.world.StartLevel(Levels.Get(1), 0);
+        this.world.silent = false;
+        this.theme = Theme.For(0);
+    }
+
+    void Go(int s) {
+        this.prevScreen = this.screen;
+        this.screen = s;
+        this.transT = 0;
+        this.resetStep = 0;
+    }
+
+    void Save() { if (this.prof != null) { this.prof.Save(); } }
+
+    int[] CalibFor(int lv) {
+        if (this.calibCache[lv] == null) { this.calibCache[lv] = World.Calibrate(Levels.Get(lv)); }
+        return this.calibCache[lv];
+    }
+
+    // ---------------- 开局 ----------------
+    void ApplyUpgrades() {
+        this.world.upClaw = this.prof.upClaw;
+        this.world.upReel = this.prof.upReel;
+        this.world.upLamp = this.prof.upLamp;
+    }
+
+    // 战役/每日：带着补给开局
+    void StartPrepared() {
+        int cost = this.SupplyCost();
+        if (cost > this.prof.coins) { for (int i = 0; i < 6; i = i + 1) { this.supply[i] = false; } this.supplyDyn = 0; cost = 0; }
+        this.prof.coins = this.prof.coins - cost;
+        if (cost > 0) { this.Save(); }
+        World w = this.world;
+        w.ClearBuffs();
+        w.money = 0;
+        w.level = this.curLevel;
+        w.mode = this.mode;
+        this.ApplyUpgrades();
+        w.dynamite = 1 + this.prof.upPack + this.supplyDyn;
+        if (this.supply[1]) { w.strength = true; }
+        if (this.supply[2]) { w.luck = true; }
+        if (this.supply[3]) { w.polish = true; }
+        if (this.supply[4]) { w.rockBook = true; }
+        if (this.supply[5]) { w.clock = true; }
+        w.StartLevel(this.curSpec, this.calib[0]);
+        this.EnterPlay();
+        if (this.mode == World.ModeCampaign && this.curLevel == 1 && !this.prof.tutorialDone) { this.tutStep = 0; this.tutT = 0; }
+    }
+
+    void StartEndless(bool resume) {
+        World w = this.world;
+        this.mode = World.ModeEndless;
+        w.mode = World.ModeEndless;
+        w.ClearBuffs();
+        this.ApplyUpgrades();
+        if (resume && this.prof.runDepth > 0) {
+            w.level = this.prof.runDepth; w.money = this.prof.runMoney; w.dynamite = this.prof.runDyn;
+        } else {
+            w.level = 1; w.money = 0; w.dynamite = 1 + this.prof.upPack;
+            this.prof.runDepth = 1; this.prof.runMoney = 0; this.prof.runDyn = w.dynamite;
+            this.prof.AddStat("plays", 1);
+            this.Save();
+        }
+        this.curSpec = Levels.Endless(w.level);
+        w.StartLevel(this.curSpec, World.EndlessTarget(w.level));
+        this.EnterPlay();
+    }
+
+    void EnterPlay() {
+        this.theme = Theme.For(this.world.spec.biome);
+        this.Go(SPlay);
+        this.paused = false; this.pauseSettings = false;
+        this.introT = 0;
+        this.resultT = -1;
+        this.timeBonus = 0;
+        this.newRecord = false;
+        this.tutStep = -1;
+        this.dispMoney = this.world.money;
+        this.fx.parts.Clear(); this.fx.texts.Clear();
+        Au.Click();
+    }
+
+    bool Playing() { return this.screen == SPlay && !this.paused && this.resultT < 0 && this.introT >= 1.6; }
+
+    // ---------------- 输入 ----------------
+    public void Event(GuiHost h, int kind, int code) {
+        if (kind == 2 && code == 0) { this.clicked = true; this.mouseDown = true; }
+        if (kind == 3 && code == 0) { this.mouseDown = false; }
+        if (kind == 2 && code == 1) { this.rclicked = true; }
+        if (kind != 4) { return; }
+        if (code == 77) { this.ToggleMute(); return; }
+        if (code == 27) { this.Back(h); return; }
+        if (this.screen == SPlay) {
+            if (code == 80) { if (this.resultT < 0) { this.paused = !this.paused; this.pauseSettings = false; Au.Click(); } return; }
+            if (this.resultT >= 0) { if (code == 13 || code == 32) { this.ResultPrimary(); } return; }
+            if (!this.Playing()) {
+                if ((code == 32 || code == 13) && this.introT < 1.6) { this.introT = 1.6; }
+                return;
+            }
+            if (code == 32 || code == 40) { this.PlayerFire(); }
+            else if (code == 38 || code == 88) { this.Dynamite(); }
+            else if (code == 13) { this.Finish(); }
+        } else if (this.screen == SMenu) {
+            if (code == 13 || code == 32) { this.OpenPrep(Math.Min(Levels.Count, this.prof.Cleared() + 1)); }
+        } else if (this.screen == SShop) {
+            if (code == 13 || code == 32) { this.NextEndless(); }
+        } else if (this.screen == SPrep) {
+            if (code == 13 || code == 32) { this.StartPrepared(); }
+        }
+    }
+
+    // Esc：逐级返回
+    void Back(GuiHost h) {
+        Au.Click();
+        if (this.screen == SPlay) {
+            if (this.resultT >= 0) { return; }
+            if (this.pauseSettings) { this.pauseSettings = false; return; }
+            this.paused = !this.paused;
+            return;
+        }
+        if (this.screen == SMenu) { h.RequestStop(); return; }
+        if (this.screen == SPrep) { this.Go(this.mode == World.ModeDaily ? SMenu : SMap); return; }
+        if (this.screen == SShop) { return; }
+        this.Go(SMenu);
+        this.MenuScene();
+    }
+
+    void ToggleMute() {
+        Au.ToggleMute();
+    }
+
+    public void FixedUpdate(GuiHost h, int dt) { }
+
+    void PlayerFire() {
+        if (this.tutStep == 0) { this.tutStep = 1; }
+        if (this.world.Fire()) {
+            if (this.tutStep == 1) { this.tutStep = 2; this.tutT = 0; }
+        }
+    }
+
+    void Dynamite() {
+        if (!this.world.UseDynamite()) {
+            if (this.world.dynamite <= 0 && this.world.held != null) { this.Toast("没有炸药了 · 开局前可以买"); Au.Deny(); }
+        }
+    }
+
+    void Finish() {
+        if (!this.world.Passed() || this.world.hook != World.HSwing || this.world.over || this.mode == World.ModeDaily) { return; }
+        this.timeBonus = (int)Math.Ceiling(this.world.timeLeft) * 5;
+        this.world.money = this.world.money + this.timeBonus;
+        this.world.over = true;
+    }
+
+    public void HeadlessTick(double dt) {
+        this.Step(dt);
+        if (this.tour != null && this.tour != "") { this.Tour(null, dt); } else { this.tourDone = true; }
+    }
+
+    public void Update(GuiHost h, int dms) {
+        double dt = Math.Min(0.05, Math.Max(0.001, dms / 1000.0));
+        this.mx = G.MouseX(h.MouseX()); this.my = G.MouseY(h.MouseY());
+        this.Step(dt);
+        if (this.tour != null && this.tour != "") { this.Tour(h, dt); }
+    }
+
+    void Step(double dt) {
+        this.time = this.time + dt;
+        this.transT = this.transT + dt;
+        if (this.toastT > 0) { this.toastT = this.toastT - dt; }
+        if (this.achQueue.Count > 0) {
+            this.achT = this.achT + dt;
+            if (this.achT > 2.8) { this.achQueue.RemoveAt(0); this.achT = 0; if (this.achQueue.Count > 0) { Au.Ach(); } }
+        }
+        this.cheerT = Math.Max(0, this.cheerT - dt);
+        this.dispCoins = Ease.Approach(this.dispCoins, this.prof.coins, 9, dt);
+        if (Math.Abs(this.dispCoins - this.prof.coins) < 1) { this.dispCoins = this.prof.coins; }
+        if (this.screen == SPlay && this.paused) { return; }
+        this.fx.Update(dt);
+        Art.runeNext = this.world.runeNext; Art.runeBroken = this.world.runeBroken;
+        if (this.screen == SMenu) {
+            this.world.phase = this.world.phase + dt * 1.2;
+            this.world.angle = Math.Sin(this.world.phase) * 1.1;
+            this.world.silent = true; this.world.over = true; this.world.Update(dt); this.world.silent = false;
+            return;
+        }
+        if (this.screen != SPlay) { return; }
+        this.dispMoney = Ease.Approach(this.dispMoney, this.world.money, 10, dt);
+        if (Math.Abs(this.dispMoney - this.world.money) < 1) { this.dispMoney = this.world.money; }
+        if (this.introT < 1.6) { this.introT = this.introT + dt; return; }
+        if (this.resultT >= 0) { this.resultT = this.resultT + dt; this.world.Update(dt); return; }
+        // 教学阶段冻结计时
+        if (this.tutStep >= 0) { this.world.timeLeft = this.world.timeLeft + dt; this.TutorialStep(dt); }
+        int before = this.world.money;
+        this.world.Update(dt);
+        if (this.world.money - before >= 300) { this.cheerT = 1.2; }
+        // 炸药提示
+        World w = this.world;
+        if (!this.dynTipShown && w.hook == World.HBack && w.held != null && w.held.kind == World.KRockL && w.dynamite > 0 && w.len > 200) {
+            this.dynTipShown = true; this.Toast("拉到大石头了？按 ↑ / 右键 用炸药炸掉");
+        }
+        if (w.over) { this.EndLevel(); }
+    }
+
+    void TutorialStep(double dt) {
+        this.tutT = this.tutT + dt;
+        if (this.tutStep == 0 && this.tutT > 2.6) { this.tutStep = 1; this.tutT = 0; }
+        else if (this.tutStep == 2 && this.world.hook == World.HSwing && this.tutT > 0.5) { this.tutStep = 3; this.tutT = 0; }
+        else if (this.tutStep == 3 && this.tutT > 3.2) { this.tutStep = 4; this.tutT = 0; }
+        else if (this.tutStep == 4 && this.tutT > 3.2) { this.EndTutorial(); }
+    }
+    void EndTutorial() {
+        this.tutStep = -1;
+        this.prof.tutorialDone = true;
+        this.Save();
+        this.Toast("教学完成 · 祝你挖得开心!");
+    }
+
+    // ---------------- 结算 ----------------
+    void EndLevel() {
+        World w = this.world;
+        this.resultT = 0;
+        this.resultPassed = w.Passed();
+        int earned = Math.Max(0, w.money - w.levelStartMoney);
+        Profile p = this.prof;
+        // 统计
+        p.AddStat("grab", w.grabbed); p.AddStat("diamond", w.stDiamond); p.AddStat("boom", w.stBoom);
+        p.AddStat("dyn", w.stDyn); p.AddStat("pang", w.stPangGem); p.AddStat("ice", w.stIce);
+        p.MaxStat("streak", w.stMaxStreak); p.MaxStat("magnet", w.stMagnetMulti);
+        if (w.stRuneSet) { p.MaxStat("rune", 1); }
+        if (w.stHeart) { p.MaxStat("heart", 1); }
+        if (this.resultPassed && w.stJunk == 0 && w.grabbed >= 3) { p.MaxStat("clean", 1); }
+        if (this.resultPassed && w.spec.vents > 0 && w.stBurn == 0) { p.MaxStat("noburn", 1); }
+        this.resultStars = 0;
+        this.resultCoins = 0;
+        if (this.mode == World.ModeCampaign) {
+            int lv = this.curLevel;
+            if (this.resultPassed) {
+                this.resultStars = 1 + (earned >= this.calib[1] ? 1 : 0) + (earned >= this.calib[2] ? 1 : 0);
+                if (this.resultStars > p.stars[lv]) { p.stars[lv] = this.resultStars; this.newRecord = true; }
+                this.resultCoins = earned;
+            } else {
+                this.resultCoins = earned * 3 / 10;
+            }
+            if (earned > p.best[lv]) { p.best[lv] = earned; if (this.resultPassed) { this.newRecord = true; } }
+        } else if (this.mode == World.ModeDaily) {
+            int today = Day.Today();
+            if (p.dailyDay != today) { p.dailyDay = today; p.dailyBest = 0; }
+            if (earned > p.dailyBest) { p.dailyBest = earned; this.newRecord = true; }
+            this.resultCoins = earned / 2;
+            if (this.resultPassed && p.dailyDoneDay != today) { p.dailyDoneDay = today; p.AddStat("daily", 1); this.resultCoins = this.resultCoins + 500; }
+        } else {
+            if (this.resultPassed) {
+                if (w.level > p.endlessBest) { p.endlessBest = w.level; this.newRecord = true; }
+            } else {
+                this.resultCoins = w.money / 4;
+                p.runDepth = 0; p.runMoney = 0; p.runDyn = 1;
+            }
+        }
+        p.coins = p.coins + this.resultCoins;
+        p.AddStat("earned", this.resultCoins);
+        if (this.resultPassed) {
+            Au.Win();
+            this.fx.Confetti(640, 720, 120, 1100);
+            this.cheerT = 2.5;
+        } else {
+            Au.Lose();
+            if (w.failHint == null) {
+                if (w.stJunk >= 3) { w.failHint = "抓了 " + Convert.ToString(w.stJunk) + " 块石头/骨头，太耽误时间：看准再放钩"; }
+                else if (w.grabbed < 6) { w.failHint = "出钩太少，别犹豫：摆到金子上方就放"; }
+                else { w.failHint = "差一点！去工坊升级绞盘，或开局带上大力水"; }
+            }
+        }
+        this.CheckAch();
+        this.Save();
+    }
+
+    void CheckAch() {
+        List<string> fresh = this.prof.CheckAll();
+        for (int i = 0; i < fresh.Count; i = i + 1) { this.achQueue.Add(fresh[i]); }
+        if (fresh.Count > 0 && this.achQueue.Count == fresh.Count) { this.achT = 0; Au.Ach(); }
+        if (fresh.Count > 0) { this.Save(); }
+    }
+
+    // 结算主按钮（回车）
+    void ResultPrimary() {
+        if (this.resultT < 0.9) { return; }
+        if (this.mode == World.ModeEndless) {
+            if (this.resultPassed) { this.GoShop(); } else { this.StartEndless(false); }
+        } else if (this.mode == World.ModeCampaign) {
+            if (this.resultPassed && this.curLevel < Levels.Count) { this.OpenPrep(this.curLevel + 1); } else { this.OpenPrep(this.curLevel); }
+        } else { this.Go(SMenu); this.MenuScene(); }
+    }
+
+    void GoShop() {
+        this.world.MakeShop();
+        this.prof.runDepth = this.world.level + 1;
+        this.prof.runMoney = this.world.money;
+        this.prof.runDyn = this.world.dynamite;
+        this.Save();
+        this.fx.parts.Clear(); this.fx.texts.Clear();
+        this.Go(SShop);
+        Au.Click();
+    }
+    void NextEndless() {
+        World w = this.world;
+        w.level = w.level + 1;
+        this.prof.runDepth = w.level; this.prof.runMoney = w.money; this.prof.runDyn = w.dynamite;
+        this.Save();
+        this.curSpec = Levels.Endless(w.level);
+        w.StartLevel(this.curSpec, World.EndlessTarget(w.level));
+        this.EnterPlay();
+    }
+
+    void Toast(string s) { this.toast = s; this.toastT = 2.4; }
+
+    // ================= 绘制 =================
+    public void Render(GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
+
+    void Frame(Canvas c, int sw, int sh) {
+        G.Begin(c, sw, sh);
+        Ui.Begin(this.mx, this.my, this.clicked, this.rclicked, this.time);
+        bool rclick = this.rclicked;
+        this.clicked = false; this.rclicked = false;
+        Art.skin = this.prof.skin;
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xFF1A0E06);
+        if (this.prof.shake) { G.tx = G.tx + this.fx.shakeX * G.k; G.ty = G.ty + this.fx.shakeY * G.k; }
+        if (this.screen == SMenu) { this.DrawMenu(); }
+        else if (this.screen == SMap) { this.DrawMap(); }
+        else if (this.screen == SPrep) { this.DrawPrep(); }
+        else if (this.screen == SPlay) { this.DrawPlay(rclick); }
+        else if (this.screen == SShop) { this.DrawShop(); }
+        else if (this.screen == SWork) { this.DrawWorkshop(); }
+        else if (this.screen == SWard) { this.DrawWardrobe(); }
+        else if (this.screen == SAch) { this.DrawAchievements(); }
+        else if (this.screen == SSet) { this.DrawSettingsScreen(); }
+        Ui.Toast(640, 186, this.toast, this.toastT);
+        this.DrawAchToast();
+        this.fx.DrawFlash();
+        if (this.transT < 0.3) { Ui.Dim(1 - this.transT / 0.3); }
+    }
+
+    void DrawAchToast() {
+        if (this.achQueue.Count == 0) { return; }
+        double t = this.achT;
+        double a = t < 0.25 ? t / 0.25 : (t > 2.4 ? Math.Max(0, (2.8 - t) / 0.4) : 1);
+        double y = 14 - (1 - Ease.OutBack(Math.Min(1, t / 0.35))) * 80;
+        double w = 380;
+        G.Shadow(640 - w / 2, y + 4, w, 64, 14, 14, G.A(0xC0000000, a));
+        G.RGrad(640 - w / 2, y, w, 64, 14, G.A(0xFF4A2C14, a), G.A(0xFF2A180A, a));
+        G.RStroke(640 - w / 2, y, w, 64, 14, G.A(0xFFFFC850, a), 2);
+        GmApp.Medal(640 - w / 2 + 38, y + 32, 20, true, a);
+        G.TextL(640 - w / 2 + 72, y + 22, "成就解锁", G.A(0xFFFFC850, a), 15, true);
+        G.TextL(640 - w / 2 + 72, y + 44, this.achQueue[0], G.A(0xFFFFF4D6, a), 20, true);
+    }
+
+    public static void Medal(double cx, double cy, double r, bool done, double a) {
+        int c1 = done ? 0xFFF2C040 : 0xFF5A4A3A;
+        int c2 = done ? 0xFFC8901C : 0xFF3A2E24;
+        Poly.Tri(cx - r * 0.6, cy - r * 1.2, cx - r * 0.1, cy - r * 1.2, cx - r * 0.35, cy - r * 0.2, G.A(done ? 0xFFD8303A : 0xFF4A3A30, a));
+        Poly.Tri(cx + r * 0.1, cy - r * 1.2, cx + r * 0.6, cy - r * 1.2, cx + r * 0.35, cy - r * 0.2, G.A(done ? 0xFF3A6AD8 : 0xFF4A3A30, a));
+        G.Circle(cx, cy + r * 0.15, r, G.A(c2, a));
+        G.Circle(cx, cy, r, G.A(c1, a));
+        G.Ring(cx, cy, r * 0.72, G.A(c2, a), Math.Max(1, r * 0.1));
+        G.TextC(cx, cy + 1, "★", G.A(done ? 0xFFFFF4C0 : 0xFF7A6A5A, a), r * 0.9, true);
+    }
+
+    void DrawField(bool showHook) {
+        Art.Sky(this.theme, this.time);
+        Art.Underground(this.theme, this.world.spec != null ? this.world.spec.seed % 997 : 1);
+        World w = this.world;
+        for (int i = 0; i < w.vents.Count; i = i + 1) { Art.VentArt(w.vents[i], this.time); }
+        for (int i = 0; i < w.items.Count; i = i + 1) {
+            Item it = w.items[i];
+            if (it.alive) {
+                Art.Item(it, this.time);
+                if (it.kind == World.KBag && this.prof.upLamp >= 4 && this.screen == SPlay) { GmApp.BagHint(it); }
+            }
+        }
+        Art.Rig(w.crank, this.time);
+        double lean = w.hook == World.HBack && w.held != null ? Math.Min(1, w.held.weight / 8) : 0;
+        Art.Mole(778, 104, w.crank, lean, this.cheerT, this.time, 1.15);
+        if (showHook) { this.DrawRope(); }
+        if (w.boomT < 0.45) {
+            double e = Ease.OutCubic(w.boomT / 0.45);
+            G.Ring(w.boomX, w.boomY, 20 + e * 140, G.A(w.boomCol, 1 - e), 10 * (1 - e) + 2);
+            G.Glow(w.boomX, w.boomY, 90 + e * 60, G.A(0xFFFF9A3C, 1 - e), 180);
+        }
+    }
+
+    // 矿灯 4 级：透视神秘袋
+    static void BagHint(Item it) {
+        int roll = it.content;
+        string s; int c;
+        if (roll < 12) { s = "沙"; c = 0xFFB0A090; } else if (roll < 30) { s = "炸"; c = 0xFFFF7A4A; } else if (roll < 42) { s = "力"; c = 0xFF5AC8F0; } else { s = "$"; c = 0xFFFFD84A; }
+        G.Circle(it.x + it.r * 0.9, it.y - it.r * 0.9, 10, 0xD0000000);
+        G.TextC(it.x + it.r * 0.9, it.y - it.r * 0.9 + 1, s, c, 13, true);
+    }
+
+    void DrawRope() {
+        World w = this.world;
+        double tx = w.TipX(); double ty = w.TipY();
+        if (w.hook == World.HSwing && this.Playing() && this.prof.aimLine) {
+            double dx = Math.Sin(w.angle); double dy = Math.Cos(w.angle);
+            double len = 100 + this.prof.upLamp * 70;
+            int n = (int)(len / 24);
+            for (int i = 0; i < n; i = i + 1) {
+                double d = 30 + i * 24;
+                G.Circle(tx + dx * d, ty + dy * d, 2.2, G.A(0xFFFFF2C0, 0.4 * (1 - (double)i / n)));
+            }
+            if (this.prof.upLamp >= 2) {
+                Item f = w.RayFirst();
+                if (f != null) {
+                    double fd = Math.Sqrt((f.x - World.AX) * (f.x - World.AX) + (f.y - World.AY) * (f.y - World.AY));
+                    if (fd < len + 60) { G.Ring(f.x, f.y, f.r + 8, G.A(0xFFFFF2C0, 0.5 + 0.3 * Math.Sin(this.time * 8)), 2); }
+                }
+            }
+        }
+        double jig = w.pullShake * Math.Sin(this.time * 60) * 1.5;
+        double ox = Math.Cos(w.angle) * jig; double oy = -Math.Sin(w.angle) * jig;
+        G.Line(World.AX + 1, World.AY + 2, tx + 1 + ox, ty + 2 + oy, 0x60000000, 3);
+        G.Line(World.AX, World.AY, tx + ox, ty + oy, w.pullShake > 0.4 ? 0xFF4A3A2A : 0xFF3A2E24, 2.5);
+        if (w.magnetT > 0) { G.Glow(tx, ty, 60, 0xFF7AB0FF, 70); G.Ring(tx, ty, 46 + Math.Sin(this.time * 10) * 3, 0x707AB0FF, 1.5); }
+        for (int i = 0; i < w.extras.Count; i = i + 1) { Art.Item(w.extras[i], this.time); }
+        if (w.held != null) { Art.Item(w.held, this.time); }
+        Art.Claw(tx, ty, w.angle, w.held != null ? 0 : (w.hook == World.HSwing ? 1 : 0.7));
+    }
+
+    // ---------------- 对局 ----------------
+    void DrawPlay(bool rclick) {
+        this.DrawField(true);
+        this.fx.Draw();
+        this.DrawHud();
+        if (this.tutStep >= 0) { this.DrawTutorial(); }
+        if (this.introT < 1.6) { this.DrawIntro(); }
+        if (this.resultT >= 0) { this.DrawResult(); return; }
+        if (this.paused) { this.DrawPause(); return; }
+        if (!this.Playing()) { if (Ui.clicked) { Ui.clicked = false; this.introT = 1.6; } return; }
+        if (rclick) { this.Dynamite(); }
+        if (Ui.clicked) {
+            Ui.clicked = false;
+            if (this.tutStep == 0 || this.tutStep == 3 || this.tutStep == 4) { this.tutT = 99; return; }
+            this.PlayerFire();
+        }
+    }
+
+    void DrawHud() {
+        World w = this.world;
+        Art.Sign(16, 12, 312, 104);
+        Art.Coin(46, 44, 15);
+        G.TextL(70, 44, Art.Money((int)Math.Round(this.dispMoney)), 0xFFFFE07A, 28, true);
+        G.TextL(30, 82, "目标", 0xFFE8D0A0, 16, false);
+        double cur = w.money;
+        bool starBar = this.mode != World.ModeEndless && this.calib != null && this.calib[2] > 0;
+        double full = starBar ? this.calib[2] : w.target;
+        double pct = full > 0 ? Math.Min(1, cur / full) : 1;
+        G.RRect(74, 74, 160, 16, 8, 0x60000000);
+        G.RRect(76, 76, 156 * pct, 12, 6, cur >= w.target ? 0xFF6AD86A : 0xFFE0A42A);
+        if (starBar) {
+            // 目标与 2/3 星刻度
+            for (int i = 0; i < 3; i = i + 1) {
+                double sp = Math.Min(1, (double)this.calib[i] / full);
+                double tx2 = 76 + 156 * sp;
+                G.Rect(tx2 - 1, 72, 2, 20, cur >= this.calib[i] ? 0xFFFFF4C0 : 0xA0000000);
+                G.TextC(Math.Min(228, tx2), 64, "★", cur >= this.calib[i] ? 0xFFFFD040 : 0x80FFE6B0, 11, true);
+            }
+        }
+        G.TextL(242, 82, Art.Money(w.target), pct >= 1 ? 0xFF9AF09A : 0xFFFFE6B0, 16, true);
+        // 炸药
+        Art.Sign(340, 12, 160, 66);
+        for (int i = 0; i < w.dynamite; i = i + 1) { Art.Stick(362 + i * 22, 38, 1.15); }
+        if (w.dynamite == 0) { G.TextL(356, 38, "没有炸药", 0x90FFE6B0, 14, false); }
+        G.TextL(356, 64, "↑ / 右键 引爆", 0xB0FFE6B0, 12, false);
+        // 右：关卡 / 时间
+        Art.Sign(952, 12, 312, 104);
+        string title = this.mode == World.ModeEndless ? "深挖 第 " + Convert.ToString(w.level) + " 层" : (this.mode == World.ModeDaily ? "每日矿井" : "第 " + Convert.ToString(this.curLevel) + " 关");
+        G.TextL(972, 40, title, 0xFFFFE6B0, 22, true);
+        G.TextL(972, 74, w.spec.index > 0 ? w.spec.name : this.theme.name, 0xFFE8D0A0, 15, false);
+        int sec = (int)Math.Ceiling(w.timeLeft);
+        bool hurry = sec <= 10;
+        double pop = 1 + w.hurryT * 0.25;
+        G.Circle(1206, 62, 40, 0x50000000);
+        G.Arc(1206, 62, 30, 38, -90, -90 + (int)(360 * w.timeLeft / w.timeTotal), hurry ? 0xFFFF5A3A : 0xFF8AD86A);
+        G.TextC(1206, 63, Convert.ToString(sec), hurry ? 0xFFFF7A5A : 0xFFFFFFFF, 30 * pop, true);
+        // 加成
+        double bx = 972;
+        string[] tn = new string[] { "大力", "幸运", "抛光", "图鉴", "磁力" };
+        bool[] on = new bool[] { w.strength, w.luck, w.polish, w.rockBook, w.magnetT > 0 };
+        int[] tc = new int[] { 0xFF3AA0D0, 0xFF3AA048, 0xFF3A8AC0, 0xFF6A4A8A, 0xFF5A7AE0 };
+        for (int i = 0; i < 5; i = i + 1) {
+            if (!on[i]) { continue; }
+            G.RRect(bx, 92, 40, 18, 9, tc[i]);
+            G.TextC(bx + 20, 101, tn[i], 0xFFFFFFFF, 11, true);
+            bx = bx + 44;
+        }
+        // 符文进度
+        if (w.runeCount > 0) {
+            Art.Sign(512, 12, 110, 40);
+            G.TextL(524, 32, "符文", 0xFFE8D0A0, 13, false);
+            for (int i = 1; i <= w.runeCount; i = i + 1) {
+                bool got = !w.runeBroken && i < w.runeNext;
+                G.Circle(552 + i * 16, 32, 6, w.runeBroken ? 0xFF6A6A70 : (got ? 0xFF6AF0D0 : 0x60FFFFFF));
+            }
+        }
+        if (w.Passed() && !w.over && this.resultT < 0 && this.mode != World.ModeDaily) {
+            double p = 0.75 + 0.25 * Math.Sin(this.time * 5);
+            if (Ui.Button(822, 30, 118, 44, "收工 回车", G.Lerp(0xFF2E8A4A, 0xFF4AC06A, p), w.hook == World.HSwing, 16)) { Au.Click(); this.Finish(); }
+        }
+        // 暂停按钮
+        if (this.resultT < 0 && !this.paused) {
+            if (Ui.Button(904, 84, 40, 32, "II", 0xFF5A4A3A, true, 14)) { Au.Click(); this.paused = true; }
+        }
+    }
+
+    void DrawTutorial() {
+        string[] msg = new string[] {
+            "这是你的吊爪，它会一直左右摆动",
+            "看准金块，按 空格 或 鼠标左键 放钩!",
+            "抓到东西会自动拉回来：越重拉得越慢",
+            "左上角是金钱和目标，钱够了就过关",
+            "右上角是倒计时。石头又重又便宜，尽量别抓!" };
+        int s = this.tutStep;
+        World w = this.world;
+        double hx = 640; double hy = 300; double hr = 70;
+        if (s == 0 || s == 1) { hx = w.TipX(); hy = w.TipY() + 20; hr = 60; }
+        else if (s == 2) { hx = w.TipX(); hy = w.TipY(); hr = 80; }
+        else if (s == 3) { hx = 172; hy = 64; hr = 170; }
+        else { hx = 1108; hy = 64; hr = 170; }
+        double pulse = 1 + Math.Sin(this.time * 5) * 0.06;
+        G.Ring(hx, hy, hr * pulse, 0xD0FFE07A, 4);
+        G.Ring(hx, hy, hr * pulse + 8, 0x50FFE07A, 2);
+        double by = s >= 3 ? 220 : 560;
+        double bw = G.Measure(msg[s], 22) + 80;
+        G.Shadow(640 - bw / 2, by + 4, bw, 70, 16, 16, 0xC0000000);
+        G.RGrad(640 - bw / 2, by, bw, 70, 16, 0xF04A2C14, 0xF02A180A);
+        G.RStroke(640 - bw / 2, by, bw, 70, 16, 0xFFFFC850, 2);
+        G.TextC(640, by + 26, msg[s], 0xFFFFF4D6, 22, true);
+        G.TextC(640, by + 54, "教学 " + Convert.ToString(s + 1) + " / 5" + (s == 1 || s == 2 ? "" : " · 点击继续"), 0xA0FFE6B0, 13, false);
+        if (Ui.Button(1150, 650, 110, 40, "跳过教学", 0xFF5A4A3A, true, 14)) { Au.Click(); this.EndTutorial(); }
+    }
+
+    void DrawIntro() {
+        double t = this.introT;
+        double a = t < 0.2 ? t / 0.2 : (t > 1.3 ? Math.Max(0, (1.6 - t) / 0.3) : 1);
+        double sx = (1 - Ease.OutBack(Math.Min(1, t / 0.35))) * -200;
+        World w = this.world;
+        G.Rect(-G.ox, 320, G.stageW, 130, G.A(0xC0000000, a));
+        string title = this.mode == World.ModeEndless ? "深挖 第 " + Convert.ToString(w.level) + " 层 · " + this.theme.name
+            : (this.mode == World.ModeDaily ? "每日矿井 · " + Day.Format(Day.Today()) : "第 " + Convert.ToString(this.curLevel) + " 关 · " + w.spec.name);
+        G.TextC(640 + sx, 356, title, G.A(0xFFFFD45A, a), 36, true);
+        G.TextC(640 - sx, 398, "目标  " + Art.Money(w.target), G.A(0xFFFFF4D6, a), 22, true);
+        if (w.spec.tip != null && this.mode == World.ModeCampaign) {
+            G.TextC(640 - sx, 430, "新机制：" + w.spec.tip, G.A(0xFF9AE8FF, a), 16, true);
+        }
+    }
+
+    public void Stop(GuiHost h) { this.Save(); }
+
+    // ================= 巡演截图 =================
+    void Shot(string n) {
+        if (!Snap.Offscreen()) { Snap.Window(this.tour + "/" + n + ".png"); return; }
+        bool click = this.clicked;
+        this.clicked = false;
+        Canvas c = Snap.BeginOff(1280, 720);
+        this.Frame(c, 1280, 720);
+        Snap.EndOff(this.tour + "/" + n + ".zpx", 1280, 720);
+        this.clicked = click;
+    }
+    void Sim(double sec) {
+        double t = 0;
+        while (t < sec) { this.Step(1.0 / 60); t = t + 1.0 / 60; }
+    }
+    bool AimAt(int kind) {
+        World w = this.world;
+        for (int i = 0; i < w.items.Count; i = i + 1) {
+            Item it = w.items[i];
+            if (!it.alive || it.kind != kind) { continue; }
+            double a = Math.Atan2(it.x - World.AX, it.y - World.AY);
+            if (Math.Abs(a) > 1.25) { continue; }
+            double dl = Math.Sqrt((it.x - World.AX) * (it.x - World.AX) + (it.y - World.AY) * (it.y - World.AY));
+            double ux = (it.x - World.AX) / dl; double uy = (it.y - World.AY) / dl;
+            bool blocked = false;
+            for (int j = 0; j < w.items.Count; j = j + 1) {
+                Item o = w.items[j];
+                if (o == it || !o.alive) { continue; }
+                double ox = o.x - World.AX; double oy = o.y - World.AY;
+                double along = ox * ux + oy * uy;
+                double cross = Math.Abs(ox * uy - oy * ux);
+                if (along > 0 && along < dl && cross < o.r + 12) { blocked = true; }
+            }
+            if (blocked) { continue; }
+            w.angle = a; w.phase = Math.Asin(Math.Max(-1, Math.Min(1, a / 1.3)));
+            w.hook = World.HOut;
+            return true;
+        }
+        return false;
+    }
+    void SimUntil(int hookState, double maxSec) {
+        double t = 0;
+        while (t < maxSec && this.world.hook != hookState) { this.Step(1.0 / 60); t = t + 1.0 / 60; }
+    }
+    void TourLevel(int lv) {
+        this.mode = World.ModeCampaign;
+        this.OpenPrep(lv);
+        this.StartPrepared();
+        this.introT = 1.6;
+        this.tutStep = -1;
+    }
+    void Tour(GuiHost h, double dt) {
+        this.tourWait = this.tourWait - dt;
+        if (this.tourWait > 0) { return; }
+        int s = this.tourStep;
+        this.tourStep = this.tourStep + 1;
+        World w = this.world;
+        Profile p = this.prof;
+        if (s == 0) { this.tourWait = 0.5; }
+        else if (s == 1) { this.Sim(1.0); this.Shot("gm-01-menu"); this.OpenPrep(1); this.Sim(0.4); }
+        else if (s == 2) { this.Shot("gm-02-prep"); this.StartPrepared(); this.Sim(1.8); this.Sim(1.0); }
+        else if (s == 3) { this.Shot("gm-03-tutorial"); this.tutStep = 3; this.tutT = 0; this.Sim(0.4); }
+        else if (s == 4) { this.Shot("gm-04-tutorial-hud"); this.EndTutorial(); this.toastT = 0; this.AimAt(World.KGoldL); this.SimUntil(World.HBack, 3); this.Sim(0.6); }
+        else if (s == 5) {
+            this.Shot("gm-05-reel");
+            // 给存档塞进度，展示各界面
+            for (int i = 1; i <= 17; i = i + 1) { p.stars[i] = 1 + (i % 3); p.best[i] = 1000 + i * 100; }
+            p.coins = 5200; p.upClaw = 2; p.upReel = 3; p.upLamp = 4; p.skinsOwned = 1 | 2 | 4;
+            p.AddStat("diamond", 14); p.AddStat("boom", 22); p.AddStat("grab", 300); p.AddStat("earned", 23000);
+            this.CheckAch(); this.achQueue.Clear();
+            this.Go(SMap); this.Sim(0.4);
+        }
+        else if (s == 6) { this.Shot("gm-06-map"); this.TourLevel(8); this.AimAt(World.KPangolin); this.SimUntil(World.HBack, 3); this.Sim(0.3); }
+        else if (s == 7) { this.Shot("gm-07-pangolin"); this.TourLevel(14); w.magnetT = 10; this.AimAt(World.KGoldS); this.SimUntil(World.HBack, 3); this.Sim(0.3); }
+        else if (s == 8) { this.Shot("gm-08-magnet"); this.TourLevel(15); this.AimAt(World.KRune); this.SimUntil(World.HBack, 3); this.SimUntil(World.HSwing, 6); this.Sim(0.4); }
+        else if (s == 9) {
+            this.Shot("gm-09-runes");
+            this.TourLevel(20);
+            for (int i = 0; i < 400; i = i + 1) { this.Step(1.0 / 60); if (w.vents.Count > 0 && w.vents[0].Erupt() && w.vents[0].EruptK() > 0.3) { break; } }
+            for (int i = 0; i < w.items.Count; i = i + 1) { if (w.items[i].alive && w.items[i].kind == World.KGas) { w.items[i].alive = false; w.Explode(w.items[i].x, w.items[i].y, 0, true); break; } }
+            this.Sim(0.1);
+        }
+        else if (s == 10) { this.Shot("gm-10-lava-gas"); this.TourLevel(25); this.AimAt(World.KIce); this.SimUntil(World.HBack, 3); this.Sim(0.2); }
+        else if (s == 11) { this.Shot("gm-11-ice"); this.TourLevel(26); this.Sim(1.2); }
+        else if (s == 12) { this.Shot("gm-12-fish"); this.TourLevel(30); this.AimAt(World.KHeart); this.SimUntil(World.HBack, 4); this.Sim(1.0); }
+        else if (s == 13) { this.Shot("gm-13-heart"); this.TourLevel(2); w.money = this.calib[2] + 50; w.over = true; this.Sim(2.2); }
+        else if (s == 14) { this.Shot("gm-14-result-3star"); this.TourLevel(19); w.money = 120; w.stBurn = 1; w.failHint = "熔岩喷口冒烟就快喷了，等它喷完再放钩"; w.timeLeft = 0.1; this.Sim(2.0); }
+        else if (s == 15) { this.Shot("gm-15-result-fail"); this.TourLevel(9); this.Sim(0.5); this.paused = true; }
+        else if (s == 16) { this.Shot("gm-16-pause"); this.pauseSettings = true; this.Sim(0.2); }
+        else if (s == 17) { this.Shot("gm-17-pause-settings"); this.paused = false; this.pauseSettings = false; this.Go(SWork); this.Sim(0.4); }
+        else if (s == 18) { this.Shot("gm-18-workshop"); this.Go(SWard); this.Sim(0.4); }
+        else if (s == 19) { this.Shot("gm-19-wardrobe"); this.Go(SAch); this.achQueue.Add("钻石猎人"); this.achT = 0.8; this.Sim(0.4); }
+        else if (s == 20) { this.Shot("gm-20-achievements"); this.achQueue.Clear(); this.Go(SSet); this.resetStep = 1; this.Sim(0.4); }
+        else if (s == 21) { this.Shot("gm-21-settings-reset"); this.resetStep = 0; this.OpenDaily(); this.Sim(0.4); }
+        else if (s == 22) { this.Shot("gm-22-daily"); p.skin = 4; this.StartEndless(false); this.introT = 1.6; w.level = 9; this.curSpec = Levels.Endless(9); w.money = 9000; w.StartLevel(this.curSpec, World.EndlessTarget(9)); this.theme = Theme.For(this.curSpec.biome); this.Sim(1.0); }
+        else if (s == 23) { this.Shot("gm-23-endless"); w.money = World.EndlessTarget(9) + 400; w.over = true; this.Sim(1.5); this.GoShop(); w.Buy(0); this.Sim(0.4); }
+        else if (s == 24) { this.Shot("gm-24-endless-shop"); p.skin = 5; this.Go(SMenu); this.MenuScene(); this.Sim(0.6); }
+        else if (s == 25) { this.Shot("gm-25-menu-progress"); this.tourDone = true; if (h != null) { h.RequestStop(); } }
+    }
+}
+
+public class GmMain {
+    static void Main() {
+        // 无窗口巡演：锁屏时 GuiHost 会卡在等待事件，离屏渲染本身不需要窗口
+        if (Environment.GetEnvironmentVariable("GM_HEADLESS") == "1") {
+            GmApp app = new GmApp();
+            app.Start(null);
+            int guard = 0;
+            while (!app.tourDone && guard < 100000) { app.HeadlessTick(1.0 / 60); guard = guard + 1; }
+            app.Stop(null);
+            return;
+        }
+        GuiHost host = new GuiHost("金爪矿场", 1280, 720, 16);
+        host.Run(new GmApp());
+    }
+}

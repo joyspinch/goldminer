@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 关卡规格：物件数量表 + 熔岩喷口数 + 新机制提示。目标金额由机器人试玩自动标定（见 World.Calibrate）。
+public class LevelSpec {
+    public int index;          // 1..30；0 = 每日/无尽
+    public string name;
+    public int biome;
+    public double time = 60;
+    public int[] counts;       // 按物件种类
+    public int vents;
+    public string tip;         // 首次出现的新机制
+    public int seed;
+    public double targetFrac = 0.55;
+
+    public LevelSpec() { this.counts = new int[World.KindCount]; }
+
+    // "gs6 gm3 rl1" 形式解析
+    public static LevelSpec Of(int idx, string name, int biome, string spec, int vents, string tip) {
+        LevelSpec s = new LevelSpec();
+        s.index = idx; s.name = name; s.biome = biome; s.vents = vents; s.tip = tip;
+        s.seed = 7919 * idx + 104729;
+        string[] codes = new string[] { "gs", "gm", "gl", "dm", "cr", "rs", "rl", "bo", "bg", "tn", "ca", "pg", "mg", "ru", "ic", "fi", "he", "ga" };
+        List<string> toks = spec.Split(' ');
+        for (int i = 0; i < toks.Count; i = i + 1) {
+            string t = toks[i];
+            if (t.Length < 3) { continue; }
+            string c = t.Substring(0, 2);
+            int n = Convert.ToInt32(t.Substring(2));
+            for (int k = 0; k < codes.Length; k = k + 1) { if (codes[k] == c) { s.counts[k] = n; } }
+        }
+        // 前几关目标更宽松，后期收紧
+        s.targetFrac = 0.46 + Math.Min(0.22, (idx - 1) * 0.0085);
+        if (s.counts[World.KRune] > 0) { s.targetFrac = s.targetFrac - 0.07; }
+        if (s.counts[World.KGas] > 0) { s.targetFrac = s.targetFrac - 0.05; }
+        return s;
+    }
+}
+
+public class Levels {
+    public const int Count = 30;
+    static List<LevelSpec> all;
+
+    public static string BiomeName(int b) {
+        string[] n = new string[] { "黄土坡", "赤岩峡", "幽晶洞", "熔金渊", "冰川暗河" };
+        return n[b % 5];
+    }
+    public static string BiomeDesc(int b) {
+        string[] n = new string[] {
+            "松软黄土，金块、石头和神秘袋，学会取舍",
+            "矿车飞驰、穿山甲出没、TNT 连环炸",
+            "紫晶与磁晶石，符文石要按顺序抓",
+            "熔岩喷口会烧断绳子，沼气一点就炸",
+            "冰封金块要敲两下，灯笼鱼在暗河里游" };
+        return n[b % 5];
+    }
+
+    public static LevelSpec Get(int idx) {
+        if (Levels.all == null) { Levels.Build(); }
+        return Levels.all[idx - 1];
+    }
+
+    static void A(LevelSpec s) { Levels.all.Add(s); }
+
+    static void Build() {
+        Levels.all = new List<LevelSpec>();
+        // ---- 黄土坡 ----
+        A(LevelSpec.Of(1, "第一铲", 0, "gs6 gm3 gl1 rs2 bo1", 0, null));
+        A(LevelSpec.Of(2, "金沙滩", 0, "gs7 gm3 gl1 rs3 rl1 bo1", 0, "大石头又重又不值钱：别为它浪费时间"));
+        A(LevelSpec.Of(3, "神秘布袋", 0, "gs5 gm3 gl1 rs3 rl1 bo1 bg3", 0, "神秘袋：可能是钱、炸药、大力水，也可能是沙子"));
+        A(LevelSpec.Of(4, "大块头", 0, "gs3 gm2 gl3 rs3 rl2 bg1", 0, "大金块值钱但拉得慢，算好剩余时间"));
+        A(LevelSpec.Of(5, "火药桶", 0, "gs5 gm3 gl1 dm1 rs3 rl1 bg1 tn2", 0, "TNT 一碰就炸，连周围的宝贝一起炸飞"));
+        A(LevelSpec.Of(6, "黄土宝库", 0, "gs6 gm4 gl2 dm2 rs4 rl2 bg2 tn2 bo1", 0, "宝库关：好东西多，石头也多"));
+        // ---- 赤岩峡 ----
+        A(LevelSpec.Of(7, "矿车轨道", 1, "gs4 gm3 gl1 rs4 rl2 bg1 ca2", 0, "满载矿车在轨道上来回跑，要算提前量"));
+        A(LevelSpec.Of(8, "穿山甲", 1, "gs4 gm3 gl1 dm1 rs3 rl2 bg1 pg4", 0, "穿山甲到处溜达；抱着宝石的那只最值钱"));
+        A(LevelSpec.Of(9, "连环爆", 1, "gs4 gm3 gl2 dm1 rs4 rl2 tn6 bg1", 0, "TNT 会连锁引爆：可以用它清掉一片石头"));
+        A(LevelSpec.Of(10, "峡谷急行", 1, "gs5 gm3 gl1 dm1 rs3 rl3 ca3 pg2 bg1", 0, null));
+        A(LevelSpec.Of(11, "赤金", 1, "gs3 gm4 gl2 dm2 rs5 rl3 tn3 pg2 bg1", 0, null));
+        A(LevelSpec.Of(12, "红岩宝库", 1, "gs5 gm4 gl2 dm2 rs4 rl3 tn4 ca2 pg3 bg2", 0, null));
+        // ---- 幽晶洞 ----
+        A(LevelSpec.Of(13, "紫晶簇", 2, "gs4 gm3 gl1 dm1 cr5 rs4 rl2 bg1", 0, "紫晶簇轻巧又值钱"));
+        A(LevelSpec.Of(14, "磁晶石", 2, "gs9 gm4 gl1 dm1 cr2 rs3 rl2 mg2", 0, "抓回磁晶石后 12 秒内，钩爪路过的小矿都会被吸住"));
+        A(LevelSpec.Of(15, "符文一二三", 2, "gs4 gm3 gl1 cr2 rs3 rl2 ru3 bg1", 0, "符文石按 1→2→3 的顺序抓，全对有共鸣大奖；抓错就碎"));
+        A(LevelSpec.Of(16, "晶洞迷宫", 2, "gs5 gm3 gl1 dm2 cr4 rs7 rl3 mg1 tn2 bg1", 0, null));
+        A(LevelSpec.Of(17, "符文与磁", 2, "gs7 gm3 gl1 dm1 cr3 rs4 rl2 ru3 mg2 pg2", 0, null));
+        A(LevelSpec.Of(18, "幽晶宝库", 2, "gs6 gm4 gl2 dm2 cr4 rs4 rl3 ru4 mg2 tn3 bg2", 0, null));
+        // ---- 熔金渊 ----
+        A(LevelSpec.Of(19, "火山口", 3, "gs5 gm3 gl2 dm1 rs4 rl2 bg1", 1, "熔岩喷口冒烟后会喷发：喷发时绳子经过就会被烧断"));
+        A(LevelSpec.Of(20, "沼气泡", 3, "gs4 gm3 gl2 dm2 rs4 rl2 ga4 bg1", 1, "沼气泡爆炸范围比 TNT 更大，还会连锁"));
+        A(LevelSpec.Of(21, "熔岩矿车", 3, "gs4 gm3 gl2 dm2 rs4 rl3 ca2 tn2", 2, null));
+        A(LevelSpec.Of(22, "炼狱穿山甲", 3, "gs4 gm3 gl2 dm2 rs4 rl2 pg4 ga3", 2, null));
+        A(LevelSpec.Of(23, "符文熔炉", 3, "gs4 gm3 gl2 dm2 cr2 rs4 rl3 ru3 ga2", 2, null));
+        A(LevelSpec.Of(24, "熔金宝库", 3, "gs5 gm4 gl3 dm3 rs5 rl3 tn3 ga3 ca2 bg2", 3, null));
+        // ---- 冰川暗河 ----
+        A(LevelSpec.Of(25, "冰封金", 4, "gs4 gm3 gl1 dm1 rs4 rl2 ic5 bg1", 0, "冰封金块：第一下只能敲碎冰壳，第二下才抓得走"));
+        A(LevelSpec.Of(26, "灯笼鱼", 4, "gs4 gm3 gl1 dm1 rs3 rl2 fi5 ic2", 0, "灯笼鱼在暗河里上下游动，又轻又值钱"));
+        A(LevelSpec.Of(27, "冰河磁流", 4, "gs8 gm3 gl1 dm2 rs4 rl2 ic3 fi3 mg2", 0, null));
+        A(LevelSpec.Of(28, "冰下符文", 4, "gs4 gm3 gl1 dm2 rs4 rl3 ic3 ru3 fi2 tn2", 0, null));
+        A(LevelSpec.Of(29, "极寒宝库", 4, "gs5 gm4 gl2 dm3 rs5 rl3 ic4 fi3 ga2 pg2 bg2", 1, null));
+        A(LevelSpec.Of(30, "金脉之心", 4, "gs4 gm3 dm2 rs4 rl3 ic2 fi2 tn3 he1", 1, "金脉之心重得惊人：升级绞盘、带上大力水再来"));
+    }
+
+    // 每日矿井：按日期种子混合各矿层机制
+    public static LevelSpec Daily(int day) {
+        KRng r = new KRng(day * 2654435 + 97);
+        LevelSpec s = new LevelSpec();
+        s.index = 0; s.seed = day * 31 + 12345;
+        s.biome = r.Range(5);
+        s.name = "每日矿井";
+        Levels.Mix(s, r, 8 + r.Range(10));
+        s.targetFrac = 0.58;
+        return s;
+    }
+
+    // 无尽深挖：深度越大机制越多、越密
+    public static LevelSpec Endless(int depth) {
+        KRng r = new KRng(depth * 7331 + 17);
+        LevelSpec s = new LevelSpec();
+        s.index = 0; s.seed = depth * 104723 + 7;
+        s.biome = ((depth - 1) / 3) % 5;
+        s.name = "深挖 " + Convert.ToString(depth * 10) + " 米";
+        Levels.Mix(s, r, depth);
+        if (depth % 6 == 0) { s.counts[World.KHeart] = 1; }
+        return s;
+    }
+
+    static void Mix(LevelSpec s, KRng r, int d) {
+        int b = s.biome;
+        s.counts[World.KGoldS] = 4 + r.Range(4);
+        s.counts[World.KGoldM] = 2 + r.Range(3);
+        s.counts[World.KGoldL] = 1 + r.Range(2);
+        s.counts[World.KDiamond] = 1 + Math.Min(3, d / 5);
+        s.counts[World.KRockS] = 3 + Math.Min(4, d / 3);
+        s.counts[World.KRockL] = 1 + Math.Min(3, d / 4);
+        s.counts[World.KBag] = 1 + r.Range(2);
+        if (d >= 3 || b >= 1) { s.counts[World.KTnt] = 1 + r.Range(3); }
+        if (b == 1 || (d >= 6 && r.Range(3) == 0)) { s.counts[World.KCart] = 1 + r.Range(2); s.counts[World.KPangolin] = 2 + r.Range(2); }
+        if (b == 2 || (d >= 8 && r.Range(3) == 0)) { s.counts[World.KCrystal] = 2 + r.Range(3); s.counts[World.KMagnet] = 1; s.counts[World.KRune] = r.Range(2) == 0 ? 3 : 0; }
+        if (b == 3 || (d >= 10 && r.Range(3) == 0)) { s.vents = 1 + r.Range(2); s.counts[World.KGas] = 1 + r.Range(3); }
+        if (b == 4 || (d >= 12 && r.Range(3) == 0)) { s.counts[World.KIce] = 2 + r.Range(3); s.counts[World.KFish] = 2 + r.Range(3); }
+    }
+}

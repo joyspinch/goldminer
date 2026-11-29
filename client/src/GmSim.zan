@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+// 无头数值验证（GM_SIM=1）：三类机器人逐关试玩，统计过关率、星级、时长、卡点；再跑无尽与每日。
+public class GmSim {
+    // 机器人画像：精准 / 普通 / 随手
+    static double[] Skill() { return new double[] { 0.06, 0.035, 0.02 }; }
+    static double[] Slop() { return new double[] { 0.0, 0.004, 0.010 }; }
+
+    static int Play(LevelSpec s, int target, int seed, int prof, int up, bool strength, out int money, out double secs) {
+        World w = new World(new Kit.Fx());
+        w.silent = true;
+        w.upClaw = up; w.upReel = up; w.upLamp = up;
+        w.dynamite = 1 + Math.Min(3, up / 2);
+        w.strength = strength;
+        w.StartLevel(s, target);
+        KRng r = new KRng(seed);
+        double t = 0;
+        while (!w.over && t < 200) {
+            w.BotStep(r, GmSim.Skill()[prof], GmSim.Slop()[prof]);
+            // 机器人达标后剩 5 秒内收工
+            if (w.Passed() && w.hook == World.HSwing && w.timeLeft < 5) { w.over = true; }
+            w.Update(1.0 / 30);
+            t = t + 1.0 / 30;
+        }
+        money = w.money;
+        secs = w.timeTotal - w.timeLeft;
+        return w.money >= target ? 1 : 0;
+    }
+
+    public static void Run() {
+        string dbg = Environment.GetEnvironmentVariable("GM_LV");
+        if (dbg != null && dbg != "") {
+            LevelSpec ds = Levels.Get(Convert.ToInt32(dbg));
+            World dw = new World(new Kit.Fx()); dw.silent = true; dw.StartLevel(ds, 1);
+            int[] cnt = new int[World.KindCount];
+            for (int i = 0; i < dw.items.Count; i = i + 1) { cnt[dw.items[i].kind] = cnt[dw.items[i].kind] + 1; }
+            string ln = "items:";
+            for (int k = 0; k < World.KindCount; k = k + 1) { ln = ln + " " + Convert.ToString(cnt[k]) + "/" + Convert.ToString(ds.counts[k]); }
+            Console.WriteLine(ln + "  field=" + Convert.ToString(dw.FieldValue()) + " vents=" + Convert.ToString(dw.vents.Count));
+            for (int k = 0; k < 5; k = k + 1) { Console.WriteLine("bot " + Convert.ToString(World.BotScore(ds, 1000 + k * 37, 0.06, 0, 0, 0, 0))); }
+            return;
+        }
+        int runs = 16;
+        string[] pn = new string[] { "精准", "普通", "随手" };
+        Console.WriteLine("关卡 | 目标/2星/3星 | 过关率(精准/普通/随手，按进度升级) | 随手无升级 | 普通平均星 | 普通平均用时");
+        int econ = 0; int costNeed = 0;
+        int[] totalPass = new int[3];
+        List<string> stuck = new List<string>();
+        for (int lv = 1; lv <= Levels.Count; lv = lv + 1) {
+            LevelSpec s = Levels.Get(lv);
+            int[] cal = World.Calibrate(s);
+            int up = Math.Min(5, s.biome + (lv % 6 >= 4 ? 1 : 0));
+            int[] pass = new int[3];
+            int starSum = 0; double timeSum = 0; int earnSum = 0;
+            for (int pr = 0; pr < 3; pr = pr + 1) {
+                for (int k = 0; k < runs; k = k + 1) {
+                    int m; double sec;
+                    int ok = GmSim.Play(s, cal[0], 500 + k * 13 + pr * 1000, pr, up, false, out m, out sec);
+                    pass[pr] = pass[pr] + ok;
+                    if (pr == 1) {
+                        timeSum = timeSum + sec;
+                        if (ok == 1) { starSum = starSum + 1 + (m >= cal[1] ? 1 : 0) + (m >= cal[2] ? 1 : 0); earnSum = earnSum + m; }
+                    }
+                }
+                totalPass[pr] = totalPass[pr] + pass[pr];
+            }
+            int raw = 0;
+            for (int k = 0; k < runs; k = k + 1) { int m; double sec; raw = raw + GmSim.Play(s, cal[0], 900 + k * 7, 2, 0, false, out m, out sec); }
+            econ = econ + (pass[1] > 0 ? earnSum / Math.Max(1, pass[1]) : 0);
+            Console.WriteLine("L" + Convert.ToString(lv) + " " + s.name + " | " + Convert.ToString(cal[0]) + "/" + Convert.ToString(cal[1]) + "/" + Convert.ToString(cal[2])
+                + " | " + GmSim.Pct(pass[0], runs) + " / " + GmSim.Pct(pass[1], runs) + " / " + GmSim.Pct(pass[2], runs)
+                + " | " + GmSim.Pct(raw, runs)
+                + " | " + (pass[1] > 0 ? GmSim.F1((double)starSum / pass[1]) : "-")
+                + " | " + Convert.ToString((int)(timeSum / runs)) + "s  (升级档 " + Convert.ToString(up) + ")");
+            if (pass[1] * 2 < runs) { stuck.Add("L" + Convert.ToString(lv)); }
+        }
+        // 经济：普通玩家每关通关一次的收入 vs 升到对应档位所需金币
+        int[] cost = Profile.UpCost(0);
+        for (int i = 0; i < 4; i = i + 1) { costNeed = costNeed + cost[i] * 2; }
+        Console.WriteLine("总过关率 精准 " + GmSim.Pct(totalPass[0], runs * 30) + " · 普通 " + GmSim.Pct(totalPass[1], runs * 30) + " · 随手 " + GmSim.Pct(totalPass[2], runs * 30));
+        Console.WriteLine("经济：普通玩家 30 关各过一次约得 " + Convert.ToString(econ) + " 金币；钩爪+绞盘升到 4 级共需 " + Convert.ToString(costNeed));
+        string st = "卡点（普通机器人过关率 < 50%）：";
+        for (int i = 0; i < stuck.Count; i = i + 1) { st = st + stuck[i] + " "; }
+        if (stuck.Count == 0) { st = st + "无"; }
+        Console.WriteLine(st);
+
+        // 无尽：普通机器人，升级 3 档，商店买炸药与大力水
+        string ed = "无尽（普通，升级 3 档）倒在：";
+        int depthSum = 0;
+        for (int run = 0; run < 10; run = run + 1) {
+            World w = new World(new Kit.Fx());
+            w.silent = true; w.upClaw = 3; w.upReel = 3; w.upLamp = 3;
+            w.level = 1; w.money = 0; w.dynamite = 2;
+            KRng r = new KRng(run * 91 + 5);
+            while (w.level <= 40) {
+                w.StartLevel(Levels.Endless(w.level), World.EndlessTarget(w.level));
+                double t = 0;
+                while (!w.over && t < 200) {
+                    w.BotStep(r, 0.035, 0.004);
+                    if (w.Passed() && w.hook == World.HSwing && w.timeLeft < 5) { w.over = true; }
+                    w.Update(1.0 / 30); t = t + 1.0 / 30;
+                }
+                if (!w.Passed()) { break; }
+                w.MakeShop();
+                w.Buy(0);
+                for (int i = 1; i < w.offers.Count; i = i + 1) { if (w.offers[i].kind == 1) { w.Buy(i); } }
+                w.level = w.level + 1;
+            }
+            depthSum = depthSum + w.level;
+            ed = ed + Convert.ToString(w.level) + " ";
+        }
+        Console.WriteLine(ed + " 平均 " + GmSim.F1(depthSum / 10.0));
+
+        // 每日：7 天
+        string dl = "每日矿井（普通，升级 2 档）过关率：";
+        for (int d = 0; d < 7; d = d + 1) {
+            LevelSpec s = Levels.Daily(20000 + d);
+            int[] cal = World.Calibrate(s);
+            int ok = 0;
+            for (int k = 0; k < 10; k = k + 1) { int m; double sec; ok = ok + GmSim.Play(s, cal[0], 77 + k, 1, 2, false, out m, out sec); }
+            dl = dl + GmSim.Pct(ok, 10) + " ";
+        }
+        Console.WriteLine(dl);
+        Console.WriteLine("SIM DONE");
+    }
+
+    static string Pct(int a, int b) { return Convert.ToString(a * 100 / Math.Max(1, b)) + "%"; }
+    static string F1(double v) { int t = (int)Math.Round(v * 10); return Convert.ToString(t / 10) + "." + Convert.ToString(t % 10); }
+}
