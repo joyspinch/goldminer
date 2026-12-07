@@ -33,25 +33,25 @@ public class Profile {
         return new int[] { 400, 1000, 2200, 4200, 7500 };
     }
     public static int UpMax(int which) { return which == 3 ? 3 : 5; }
-    public static string UpName(int w) { string[] n = new string[] { "钩爪", "绞盘", "矿灯", "炸药袋" }; return n[w]; }
+    public static string UpName(int w) { string[] n = new string[] { Tr.T("up.0.name", "钩爪"), Tr.T("up.1.name", "绞盘"), Tr.T("up.2.name", "矿灯"), Tr.T("up.3.name", "炸药袋") }; return n[w]; }
     public static string UpDesc(int w, int lv) {
-        if (w == 0) { return "抓取范围 +" + Convert.ToString(lv * 3) + "，重物减重 " + Convert.ToString(lv * 6) + "%"; }
-        if (w == 1) { return "收线 +" + Convert.ToString(lv * 8) + "%，出钩 +" + Convert.ToString(lv * 6) + "%"; }
+        if (w == 0) { return Tr.F("up.0.desc", "抓取范围 +{0}，重物减重 {1}%", Convert.ToString(lv * 3), Convert.ToString(lv * 6)); }
+        if (w == 1) { return Tr.F("up.1.desc", "收线 +{0}%，出钩 +{1}%", Convert.ToString(lv * 8), Convert.ToString(lv * 6)); }
         if (w == 2) {
-            string s = "瞄准线 " + Convert.ToString(100 + lv * 70) + " 像素";
-            if (lv >= 2) { s = s + "·标出目标"; }
-            if (lv >= 4) { s = s + "·透视神秘袋"; }
-            if (lv >= 5) { s = s + "·+5 秒"; }
+            string s = Tr.F("up.2.desc", "瞄准线 {0} 像素", Convert.ToString(100 + lv * 70));
+            if (lv >= 2) { s = s + " · " + Tr.T("up.2.mark", "标出目标"); }
+            if (lv >= 4) { s = s + " · " + Tr.T("up.2.xray", "透视神秘袋"); }
+            if (lv >= 5) { s = s + " · " + Tr.T("up.2.time", "+5 秒"); }
             return s;
         }
-        return "每关开局带 " + Convert.ToString(1 + lv) + " 根炸药";
+        return Tr.F("up.3.desc", "每关开局带 {0} 根炸药", Convert.ToString(1 + lv));
     }
     public int UpLevel(int w) { if (w == 0) { return this.upClaw; } if (w == 1) { return this.upReel; } if (w == 2) { return this.upLamp; } return this.upPack; }
     public void SetUp(int w, int v) { if (w == 0) { this.upClaw = v; } else if (w == 1) { this.upReel = v; } else if (w == 2) { this.upLamp = v; } else { this.upPack = v; } }
 
-    public static string SkinName(int i) { string[] n = new string[] { "老矿工", "牛仔", "绅士", "潜水员", "熔岩骑士", "金冠矿王" }; return n[i]; }
+    public static string SkinName(int i) { string[] n = new string[] { Tr.T("skin.0.name", "老矿工"), Tr.T("skin.1.name", "牛仔"), Tr.T("skin.2.name", "绅士"), Tr.T("skin.3.name", "潜水员"), Tr.T("skin.4.name", "熔岩骑士"), Tr.T("skin.5.name", "金冠矿王") }; return n[i]; }
     public static string SkinCond(int i) {
-        string[] n = new string[] { "初始", "累计 15 颗星", "金币 3000 购买", "通关幽晶洞（第 18 关）", "通关熔金渊（第 24 关）", "集齐 80 颗星" };
+        string[] n = new string[] { Tr.T("skin.0.cond", "初始"), Tr.T("skin.1.cond", "累计 15 颗星"), Tr.T("skin.2.cond", "金币 3000 购买"), Tr.T("skin.3.cond", "通关幽晶洞（第 18 关）"), Tr.T("skin.4.cond", "通关熔金渊（第 24 关）"), Tr.T("skin.5.cond", "集齐 80 颗星") };
         return n[i];
     }
 
@@ -65,39 +65,109 @@ public class Profile {
         this.Load();
     }
 
+    // 成就名 / 描述（字面量键，供 tools/lang.py 扫描）
+    public static string AchName(int i) {
+        string[] n = new string[] {
+            Tr.T("ach.0.name", "第一桶金"),
+            Tr.T("ach.1.name", "开工大吉"),
+            Tr.T("ach.2.name", "三星矿工"),
+            Tr.T("ach.3.name", "黄土坡毕业"),
+            Tr.T("ach.4.name", "峡谷行者"),
+            Tr.T("ach.5.name", "晶洞探险家"),
+            Tr.T("ach.6.name", "火中取金"),
+            Tr.T("ach.7.name", "金脉之主"),
+            Tr.T("ach.8.name", "星光点点"),
+            Tr.T("ach.9.name", "满天星"),
+            Tr.T("ach.10.name", "完美矿场"),
+            Tr.T("ach.11.name", "钻石猎人"),
+            Tr.T("ach.12.name", "手感火热"),
+            Tr.T("ach.13.name", "停不下来"),
+            Tr.T("ach.14.name", "爆破专家"),
+            Tr.T("ach.15.name", "拆迁队"),
+            Tr.T("ach.16.name", "宝石大盗"),
+            Tr.T("ach.17.name", "符文共鸣"),
+            Tr.T("ach.18.name", "磁力全开"),
+            Tr.T("ach.19.name", "破冰者"),
+            Tr.T("ach.20.name", "金脉之心"),
+            Tr.T("ach.21.name", "深挖 100 米"),
+            Tr.T("ach.22.name", "深挖 200 米"),
+            Tr.T("ach.23.name", "每日一挖"),
+            Tr.T("ach.24.name", "日日不辍"),
+            Tr.T("ach.25.name", "小金库"),
+            Tr.T("ach.26.name", "精益求精"),
+            Tr.T("ach.27.name", "衣柜"),
+            Tr.T("ach.28.name", "一尘不染"),
+            Tr.T("ach.29.name", "火场逃生") };
+        return n[i];
+    }
+    public static string AchDesc(int i) {
+        string[] n = new string[] {
+            Tr.T("ach.0.desc", "抓到第一件东西"),
+            Tr.T("ach.1.desc", "通过第 1 关"),
+            Tr.T("ach.2.desc", "任意一关拿到 3 星"),
+            Tr.T("ach.3.desc", "通关第 6 关"),
+            Tr.T("ach.4.desc", "通关第 12 关"),
+            Tr.T("ach.5.desc", "通关第 18 关"),
+            Tr.T("ach.6.desc", "通关第 24 关"),
+            Tr.T("ach.7.desc", "通关第 30 关"),
+            Tr.T("ach.8.desc", "累计 30 颗星"),
+            Tr.T("ach.9.desc", "累计 60 颗星"),
+            Tr.T("ach.10.desc", "集齐 90 颗星"),
+            Tr.T("ach.11.desc", "累计抓到 25 颗钻石"),
+            Tr.T("ach.12.desc", "单关连抓 ×5"),
+            Tr.T("ach.13.desc", "单关连抓 ×9"),
+            Tr.T("ach.14.desc", "累计引爆 40 次"),
+            Tr.T("ach.15.desc", "累计使用 15 根炸药"),
+            Tr.T("ach.16.desc", "抓到 5 只抱宝石的穿山甲"),
+            Tr.T("ach.17.desc", "按顺序抓齐一组符文石"),
+            Tr.T("ach.18.desc", "一钩带回 3 件以上"),
+            Tr.T("ach.19.desc", "累计抓到 12 块冰封金"),
+            Tr.T("ach.20.desc", "把金脉之心拉上来"),
+            Tr.T("ach.21.desc", "无尽模式到达第 10 层"),
+            Tr.T("ach.22.desc", "无尽模式到达第 20 层"),
+            Tr.T("ach.23.desc", "完成 1 次每日矿井"),
+            Tr.T("ach.24.desc", "完成 7 次每日矿井"),
+            Tr.T("ach.25.desc", "累计赚取 50000 金币"),
+            Tr.T("ach.26.desc", "任意一项升级升满"),
+            Tr.T("ach.27.desc", "拥有 3 套皮肤"),
+            Tr.T("ach.28.desc", "一关不抓任何石头和骨头并过关"),
+            Tr.T("ach.29.desc", "熔金渊关卡中绳子一次没烧断并过关") };
+        return n[i];
+    }
+
     public static void InitAchs() {
         if (Profile.achs != null) { return; }
         List<Ach> a = new List<Ach>();
-        a.Add(new Ach("第一桶金", "抓到第一件东西", "grab", 1));
-        a.Add(new Ach("开工大吉", "通过第 1 关", "clear", 1));
-        a.Add(new Ach("三星矿工", "任意一关拿到 3 星", "star3", 1));
-        a.Add(new Ach("黄土坡毕业", "通关第 6 关", "clear", 6));
-        a.Add(new Ach("峡谷行者", "通关第 12 关", "clear", 12));
-        a.Add(new Ach("晶洞探险家", "通关第 18 关", "clear", 18));
-        a.Add(new Ach("火中取金", "通关第 24 关", "clear", 24));
-        a.Add(new Ach("金脉之主", "通关第 30 关", "clear", 30));
-        a.Add(new Ach("星光点点", "累计 30 颗星", "stars", 30));
-        a.Add(new Ach("满天星", "累计 60 颗星", "stars", 60));
-        a.Add(new Ach("完美矿场", "集齐 90 颗星", "stars", 90));
-        a.Add(new Ach("钻石猎人", "累计抓到 25 颗钻石", "diamond", 25));
-        a.Add(new Ach("手感火热", "单关连抓 ×5", "streak", 5));
-        a.Add(new Ach("停不下来", "单关连抓 ×9", "streak", 9));
-        a.Add(new Ach("爆破专家", "累计引爆 40 次", "boom", 40));
-        a.Add(new Ach("拆迁队", "累计使用 15 根炸药", "dyn", 15));
-        a.Add(new Ach("宝石大盗", "抓到 5 只抱宝石的穿山甲", "pang", 5));
-        a.Add(new Ach("符文共鸣", "按顺序抓齐一组符文石", "rune", 1));
-        a.Add(new Ach("磁力全开", "一钩带回 3 件以上", "magnet", 3));
-        a.Add(new Ach("破冰者", "累计抓到 12 块冰封金", "ice", 12));
-        a.Add(new Ach("金脉之心", "把金脉之心拉上来", "heart", 1));
-        a.Add(new Ach("深挖 100 米", "无尽模式到达第 10 层", "deep", 10));
-        a.Add(new Ach("深挖 200 米", "无尽模式到达第 20 层", "deep", 20));
-        a.Add(new Ach("每日一挖", "完成 1 次每日矿井", "daily", 1));
-        a.Add(new Ach("日日不辍", "完成 7 次每日矿井", "daily", 7));
-        a.Add(new Ach("小金库", "累计赚取 50000 金币", "earned", 50000));
-        a.Add(new Ach("精益求精", "任意一项升级升满", "maxup", 1));
-        a.Add(new Ach("衣柜", "拥有 3 套皮肤", "skins", 3));
-        a.Add(new Ach("一尘不染", "一关不抓任何石头和骨头并过关", "clean", 1));
-        a.Add(new Ach("火场逃生", "熔金渊关卡中绳子一次没烧断并过关", "noburn", 1));
+        a.Add(new Ach("ach.0", "ach.0", "grab", 1));
+        a.Add(new Ach("ach.1", "ach.1", "clear", 1));
+        a.Add(new Ach("ach.2", "ach.2", "star3", 1));
+        a.Add(new Ach("ach.3", "ach.3", "clear", 6));
+        a.Add(new Ach("ach.4", "ach.4", "clear", 12));
+        a.Add(new Ach("ach.5", "ach.5", "clear", 18));
+        a.Add(new Ach("ach.6", "ach.6", "clear", 24));
+        a.Add(new Ach("ach.7", "ach.7", "clear", 30));
+        a.Add(new Ach("ach.8", "ach.8", "stars", 30));
+        a.Add(new Ach("ach.9", "ach.9", "stars", 60));
+        a.Add(new Ach("ach.10", "ach.10", "stars", 90));
+        a.Add(new Ach("ach.11", "ach.11", "diamond", 25));
+        a.Add(new Ach("ach.12", "ach.12", "streak", 5));
+        a.Add(new Ach("ach.13", "ach.13", "streak", 9));
+        a.Add(new Ach("ach.14", "ach.14", "boom", 40));
+        a.Add(new Ach("ach.15", "ach.15", "dyn", 15));
+        a.Add(new Ach("ach.16", "ach.16", "pang", 5));
+        a.Add(new Ach("ach.17", "ach.17", "rune", 1));
+        a.Add(new Ach("ach.18", "ach.18", "magnet", 3));
+        a.Add(new Ach("ach.19", "ach.19", "ice", 12));
+        a.Add(new Ach("ach.20", "ach.20", "heart", 1));
+        a.Add(new Ach("ach.21", "ach.21", "deep", 10));
+        a.Add(new Ach("ach.22", "ach.22", "deep", 20));
+        a.Add(new Ach("ach.23", "ach.23", "daily", 1));
+        a.Add(new Ach("ach.24", "ach.24", "daily", 7));
+        a.Add(new Ach("ach.25", "ach.25", "earned", 50000));
+        a.Add(new Ach("ach.26", "ach.26", "maxup", 1));
+        a.Add(new Ach("ach.27", "ach.27", "skins", 3));
+        a.Add(new Ach("ach.28", "ach.28", "clean", 1));
+        a.Add(new Ach("ach.29", "ach.29", "noburn", 1));
         Profile.achs = a;
     }
 
@@ -186,7 +256,7 @@ public class Profile {
         for (int i = 0; i < Profile.achs.Count; i = i + 1) {
             if ((this.achMask & (1 << i)) != 0) { continue; }
             Ach a = Profile.achs[i];
-            if (this.AchProgress(a) >= a.goal) { this.achMask = this.achMask | (1 << i); fresh.Add(a.name); }
+            if (this.AchProgress(a) >= a.goal) { this.achMask = this.achMask | (1 << i); fresh.Add(Profile.AchName(i)); }
         }
         return fresh;
     }

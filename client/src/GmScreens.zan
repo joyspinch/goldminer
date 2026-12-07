@@ -4,7 +4,7 @@ using Gui;
 using Game.Foundation.Gui;
 using Kit;
 
-// 菜单、地图、开局准备、结算、暂停、商店、工坊、衣柜、成就、设置
+// 菜单、地图、开局准备、结算、暂停、商店、工坊、衣柜、成就、设置、语言选择
 public partial class GmApp {
     static int[] SupplyPrice() { return new int[] { 60, 150, 100, 120, 60, 120 }; }
 
@@ -13,6 +13,49 @@ public partial class GmApp {
         int c = this.supplyDyn * pr[0];
         for (int i = 1; i < 6; i = i + 1) { if (this.supply[i]) { c = c + pr[i]; } }
         return c;
+    }
+
+    // ---- 多语言排版辅助：按钮/标签按宽度缩字号 ----
+    bool Btn(double x, double y, double w, double h, string label, int col, bool en, double size) {
+        return Ui.Button(x, y, w, h, label, col, en, Tr.Fit(label, w - 18, size, 9));
+    }
+    static void TC(double cx, double cy, string s, int col, double size, bool bold, double maxW) {
+        G.TextC(cx, cy, s, col, Tr.Fit(s, maxW, size, 8), bold);
+    }
+    static void TL(double x, double cy, string s, int col, double size, bool bold, double maxW) {
+        G.TextL(x, cy, s, col, Tr.Fit(s, maxW, size, 8), bold);
+    }
+    static void TR(double rx, double cy, string s, int col, double size, bool bold, double maxW) {
+        G.TextR(rx, cy, s, col, Tr.Fit(s, maxW, size, 8), bold);
+    }
+    // 段落：按语言断行；放不下时逐级缩字号
+    static void Para(double x, double y, double maxW, double maxH, string s, int col, double size) {
+        double sz = size;
+        while (sz > 9 && Tr.Wrap(s, maxW, sz).Count * (sz * 1.35) > maxH) { sz = sz - 1; }
+        Tr.TextWrap(x, y, maxW, s, col, sz, sz * 1.35);
+    }
+    // 徽章（代替只适合两三个汉字的印章）
+    static void Badge(double cx, double cy, string s, int col, double maxW) {
+        double fs = Tr.Fit(s, maxW - 20, 18, 9);
+        double w = Math.Min(maxW, G.Measure(s, fs) + 28);
+        G.Shadow(cx - w / 2, cy - 18, w, 36, 10, 8, 0x60000000);
+        G.RRect(cx - w / 2, cy - 18, w, 36, 10, col);
+        G.RStroke(cx - w / 2 + 3, cy - 15, w - 6, 30, 8, 0xB0FFF0E0, 1.5);
+        G.TextC(cx, cy, s, 0xFFFFF4E8, fs, true);
+    }
+    // 旋转落印的文字戳
+    static void Stamp(double cx, double cy, string s, double t, double angle) {
+        double fs = Tr.Fit(s, 120, 24, 11);
+        double w = G.Measure(s, fs) + 30;
+        double sc = t < 0.18 ? 2.6 - 1.6 * Ease.OutCubic(t / 0.18) : 1.0;
+        double a = t < 0 ? 0 : (t < 0.18 ? t / 0.18 : 1.0);
+        if (a <= 0) { return; }
+        if (G.PushBox(cx, cy, w + 10, 54, sc, angle, a)) {
+            G.RRect(5, 5, w, 44, 6, 0xFFD3261E);
+            G.RStroke(9, 9, w - 8, 36, 4, 0xFFFFE9D6, 2);
+            G.TextC(5 + w / 2, 27, s, 0xFFFFEFE0, fs, true);
+            G.PopBox();
+        }
     }
 
     void OpenPrep(int lv) {
@@ -36,29 +79,47 @@ public partial class GmApp {
         this.Go(SPrep);
     }
 
-    // 通用背景：深色木纹
     void WoodBg() {
         G.VGrad(-G.ox, -G.oy, G.stageW, G.stageH, 0xFF4A2E1A, 0xFF1E1008);
         for (int i = 0; i < 18; i = i + 1) { G.Line(-G.ox + i * 80, -G.oy, -G.ox + i * 80, 720 + G.oy, 0x26000000, 2); }
         G.Glow(640, 40, 560, 0xFFFFC870, 60);
     }
     void TopBar(string title, bool back) {
-        G.TextC(644, 46, title, 0x90000000, 36, true);
-        G.TextC(640, 42, title, 0xFFFFD45A, 36, true);
-        if (back && Ui.Button(24, 20, 120, 46, "← 返回", 0xFF5A4A3A, true, 17)) { Au.Click(); this.Go(SMenu); this.MenuScene(); }
+        double fs = Tr.Fit(title, 700, 36, 18);
+        G.TextC(644, 46, title, 0x90000000, fs, true);
+        G.TextC(640, 42, title, 0xFFFFD45A, fs, true);
+        if (back && this.Btn(24, 20, 140, 46, Tr.T("ui.back", "← 返回"), 0xFF5A4A3A, true, 17)) { Au.Click(); this.Go(SMenu); this.MenuScene(); }
         this.CoinSign(1036, 18);
     }
     void CoinSign(double x, double y) {
         Art.Sign(x, y, 220, 54);
         Art.Coin(x + 30, y + 27, 14);
         G.TextL(x + 52, y + 27, Convert.ToString((int)Math.Round(this.dispCoins)), 0xFFFFE07A, 24, true);
-        G.TextR(x + 206, y + 28, "金币", 0x90FFE6B0, 13, false);
+        GmApp.TR(x + 206, y + 28, Tr.T("ui.coins", "金币"), 0x90FFE6B0, 13, false, 58);
     }
     void StarRow(double cx, double cy, int n, double size) {
         for (int i = 0; i < 3; i = i + 1) {
             double x = cx + (i - 1) * size * 1.15;
             G.TextC(x + 1, cy + 2, "★", 0x80000000, size, true);
             G.TextC(x, cy, "★", i < n ? 0xFFFFD040 : 0x50FFFFFF, size, true);
+        }
+    }
+
+    // ---------------- 首次启动：语言选择 ----------------
+    void DrawLangPick() {
+        this.WoodBg();
+        string lt = Tr.T("lang.title", "选择语言");
+        if (Tr.Code() != "en") { lt = lt + " · Language"; }
+        GmApp.TC(640, 70, lt, 0xFFFFD45A, 32, true, 1100);
+        G.TextC(640, 112, Tr.T("lang.pickHint", "之后可以在设置里随时更换"), 0xC0FFE6B0, 17, false);
+        Art.Parchment(140, 150, 1000, 420);
+        if (Tr.Picker(180, 190, 920, 340)) { this.OnLangChanged(); }
+        string go = Tr.T("lang.confirm", "确定");
+        if (this.Btn(520, 600, 240, 60, go, 0xFF2E8A4A, true, 24)) {
+            Au.Click();
+            Tr.Set(Tr.Code());
+            this.OnLangChanged();
+            this.Go(SMenu); this.MenuScene();
         }
     }
 
@@ -69,42 +130,52 @@ public partial class GmApp {
         Profile p = this.prof;
         double bob = Math.Sin(this.time * 1.6) * 4;
         Art.Sign(380, 186 + bob, 520, 126);
-        G.TextC(644, 240 + bob, "金爪矿场", 0xA0000000, 74, true);
-        G.TextC(640, 235 + bob, "金爪矿场", 0xFFFFD45A, 74, true);
-        G.TextC(640, 288 + bob, "鼹鼠矿工的吊爪生意", 0xFFF6E2B0, 18, false);
-        // 顶栏
+        string ttl = Tr.T("game.title", "金爪矿场");
+        double tfs = Tr.Fit(ttl, 480, 74, 34);
+        G.TextC(644, 240 + bob, ttl, 0xA0000000, tfs, true);
+        G.TextC(640, 235 + bob, ttl, 0xFFFFD45A, tfs, true);
+        GmApp.TC(640, 288 + bob, Tr.T("game.subtitle", "鼹鼠矿工的吊爪生意"), 0xFFF6E2B0, 18, false, 480);
         Art.Sign(18, 18, 200, 54);
         G.TextL(36, 45, "★", 0xFFFFD040, 24, true);
         G.TextL(64, 46, Convert.ToString(p.TotalStars()) + " / 90", 0xFFFFE6B0, 20, true);
         this.CoinSign(1042, 18);
         int next = Math.Min(Levels.Count, p.Cleared() + 1);
         double y = 336;
-        string main = p.Cleared() == 0 ? "开始冒险" : "继续冒险 · 第 " + Convert.ToString(next) + " 关";
-        if (Ui.Button(470, y, 340, 60, main, 0xFFD08A1E, true, 24)) { Au.Click(); this.OpenPrep(next); return; }
-        if (Ui.Button(470, y + 72, 166, 52, "闯关地图", 0xFF8A5A2A, true, 19)) { Au.Click(); this.Go(SMap); return; }
-        string deep = p.runDepth > 1 ? "继续深挖 第" + Convert.ToString(p.runDepth) + "层" : "深挖模式";
-        if (Ui.Button(644, y + 72, 166, 52, deep, 0xFF6A3A8A, true, 19)) { Au.Click(); this.StartEndless(p.runDepth > 1); return; }
+        string main = p.Cleared() == 0 ? Tr.T("menu.start", "开始冒险") : Tr.F("menu.continue", "继续冒险 · 第 {0} 关", Convert.ToString(next));
+        if (this.Btn(470, y, 340, 60, main, 0xFFD08A1E, true, 24)) { Au.Click(); this.OpenPrep(next); return; }
+        if (this.Btn(470, y + 72, 166, 52, Tr.T("menu.map", "闯关地图"), 0xFF8A5A2A, true, 19)) { Au.Click(); this.Go(SMap); return; }
+        if (this.Btn(644, y + 72, 166, 52, Tr.T("mode.endless", "深挖模式"), 0xFF6A3A8A, true, 19)) { Au.Click(); this.StartEndless(p.runDepth > 1); return; }
+        if (p.runDepth > 1) {
+            // 有存档的深挖进度：按钮角上挂一个层数徽章
+            string lay = Tr.F("result.layerN", "第 {0} 层", Convert.ToString(p.runDepth));
+            double lfs = Tr.Fit(lay, 120, 12, 8);
+            double lw = G.Measure(lay, lfs) + 16;
+            G.RRect(644 + 166 - lw + 8, y + 62, lw, 20, 10, 0xFFD8303A);
+            G.TextC(644 + 166 - lw / 2 + 8, y + 72, lay, 0xFFFFFFFF, lfs, true);
+        }
         bool doneToday = p.dailyDoneDay == Day.Today();
-        if (Ui.Button(470, y + 136, 340, 50, doneToday ? "每日矿井 · 今日已完成" : "每日矿井 · 首通 +500 金币", 0xFF2E7A6A, true, 18)) { Au.Click(); this.OpenDaily(); return; }
-        string[] lb = new string[] { "工坊", "衣柜", "成就", "设置" };
+        string dl = doneToday ? Tr.T("menu.dailyDone", "每日矿井 · 今日已完成") : Tr.T("menu.dailyNew", "每日矿井 · 首通 +500 金币");
+        if (this.Btn(470, y + 136, 340, 50, dl, 0xFF2E7A6A, true, 18)) { Au.Click(); this.OpenDaily(); return; }
+        string[] lb = new string[] { Tr.T("menu.workshop", "工坊"), Tr.T("menu.wardrobe", "衣柜"), Tr.T("menu.achievements", "成就"), Tr.T("menu.settings", "设置") };
         int[] sc = new int[] { SWork, SWard, SAch, SSet };
         for (int i = 0; i < 4; i = i + 1) {
-            double bx = 470 + i * 87;
-            if (Ui.Button(bx, y + 200, 80, 46, lb[i], 0xFF5A4A3A, true, 16)) { Au.Click(); this.Go(sc[i]); return; }
+            double bx = 420 + i * 112;
+            if (this.Btn(bx, y + 200, 104, 46, lb[i], 0xFF5A4A3A, true, 16)) { Au.Click(); this.Go(sc[i]); return; }
         }
         if (p.AchCount() > 0) {
-            G.Circle(470 + 2 * 87 + 74, y + 202, 11, 0xFFD8303A);
-            G.TextC(470 + 2 * 87 + 74, y + 203, Convert.ToString(p.AchCount()), 0xFFFFFFFF, 12, true);
+            G.Circle(420 + 2 * 112 + 98, y + 202, 11, 0xFFD8303A);
+            G.TextC(420 + 2 * 112 + 98, y + 203, Convert.ToString(p.AchCount()), 0xFFFFFFFF, 12, true);
         }
-        Art.Sign(400, 646, 480, 50);
-        G.TextC(640, 671, "最深 " + Convert.ToString(p.endlessBest) + " 层  ·  已通关 " + Convert.ToString(p.Cleared()) + " / 30  ·  成就 " + Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count), 0xFFFFE6B0, 16, true);
-        G.TextR(1262, 702, Version + " · Esc 退出", 0x80FFFFFF, 12, false);
+        Art.Sign(360, 646, 560, 50);
+        string st = Tr.F("menu.stats", "最深 {0} 层  ·  已通关 {1} / 30  ·  成就 {2}", Convert.ToString(p.endlessBest), Convert.ToString(p.Cleared()), Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count));
+        GmApp.TC(640, 671, st, 0xFFFFE6B0, 16, true, 530);
+        GmApp.TR(1262, 702, Version + " · " + Tr.T("menu.escQuit", "Esc 退出") + " · " + Tr.Name(Tr.Code()), 0x80FFFFFF, 12, false, 400);
     }
 
     // ---------------- 闯关地图 ----------------
     void DrawMap() {
         this.WoodBg();
-        this.TopBar("闯关地图", true);
+        this.TopBar(Tr.T("menu.map", "闯关地图"), true);
         Profile p = this.prof;
         G.TextC(640, 80, "★ " + Convert.ToString(p.TotalStars()) + " / 90", 0xFFFFE6B0, 16, true);
         for (int b = 0; b < 5; b = b + 1) {
@@ -113,8 +184,8 @@ public partial class GmApp {
             G.Shadow(20, ry + 4, 230, 110, 12, 10, 0x80000000);
             G.RGrad(20, ry, 230, 110, 12, th.skyTop, th.soilBot);
             G.RStroke(20, ry, 230, 110, 12, 0x60000000, 2);
-            G.TextL(38, ry + 30, Levels.BiomeName(b), 0xFFFFFFFF, 22, true);
-            G.TextWrap(38, ry + 50, 196, Levels.BiomeDesc(b), 0xE0FFF4E0, 13, 18);
+            GmApp.TL(38, ry + 26, Levels.BiomeName(b), 0xFFFFFFFF, 22, true, 196);
+            GmApp.Para(38, ry + 44, 196, 60, Levels.BiomeDesc(b), 0xE0FFF4E0, 13);
             for (int i = 0; i < 6; i = i + 1) {
                 int lv = b * 6 + i + 1;
                 double cx = 264 + i * 168; double cy = ry;
@@ -123,29 +194,23 @@ public partial class GmApp {
                 double lift = hov ? 3 : 0;
                 G.Shadow(cx, cy + 5, 158, 110, 12, 10, 0x90000000);
                 if (open) {
+                    bool hasTip = Levels.Get(lv).tip != null;
                     G.RGrad(cx, cy - lift, 158, 110, 12, hov ? 0xFFFFF0CC : 0xFFF6E6C0, 0xFFE2C890);
                     G.RStroke(cx, cy - lift, 158, 110, 12, lv == p.Cleared() + 1 ? 0xFFFFB030 : 0xFF7A4E28, lv == p.Cleared() + 1 ? 3 : 2);
-                    G.TextL(cx + 14, cy + 24 - lift, Convert.ToString(lv), 0xFFC07A20, 24, true);
-                    G.TextL(cx + 50, cy + 24 - lift, this.ShortName(Levels.Get(lv).name), 0xFF4A2A12, 16, true);
+                    G.TextL(cx + 12, cy + 24 - lift, Convert.ToString(lv), 0xFFC07A20, 22, true);
+                    GmApp.TL(cx + (lv >= 10 ? 46 : 36), cy + 24 - lift, Levels.Name(lv), 0xFF4A2A12, 15, true, lv >= 10 ? 104 : 114);
                     this.StarRow(cx + 79, cy + 60 - lift, p.stars[lv], 22);
-                    string bt = p.best[lv] > 0 ? "最佳 " + Art.Money(p.best[lv]) : (Levels.Get(lv).tip != null ? "新机制" : "未挑战");
-                    G.TextC(cx + 79, cy + 92 - lift, bt, Levels.Get(lv).tip != null && p.best[lv] == 0 ? 0xFF2E7A8A : 0xFF8A6A4A, 13, Levels.Get(lv).tip != null && p.best[lv] == 0);
+                    string bt = p.best[lv] > 0 ? Tr.F("map.best", "最佳 {0}", Art.Money(p.best[lv])) : (hasTip ? Tr.T("map.newMech", "新机制") : Tr.T("map.untried", "未挑战"));
+                    GmApp.TC(cx + 79, cy + 92 - lift, bt, hasTip && p.best[lv] == 0 ? 0xFF2E7A8A : 0xFF8A6A4A, 13, hasTip && p.best[lv] == 0, 146);
                     if (hov && Ui.clicked) { Ui.clicked = false; Au.Click(); this.OpenPrep(lv); return; }
                 } else {
                     G.RRect(cx, cy, 158, 110, 12, 0xFF3A2A1E);
                     G.RStroke(cx, cy, 158, 110, 12, 0xFF2A1A10, 2);
                     GmApp.Lock(cx + 79, cy + 46);
-                    G.TextC(cx + 79, cy + 90, "第 " + Convert.ToString(lv) + " 关", 0x70FFE6B0, 13, false);
+                    GmApp.TC(cx + 79, cy + 90, Tr.F("hud.level", "第 {0} 关", Convert.ToString(lv)), 0x70FFE6B0, 13, false, 146);
                 }
             }
         }
-    }
-    string ShortName(string s) {
-        List<string> ch = Txt.Chars(s);
-        if (ch.Count <= 5) { return s; }
-        string r = "";
-        for (int i = 0; i < 5; i = i + 1) { r = r + ch[i]; }
-        return r;
     }
     public static void Lock(double cx, double cy) {
         G.Ring(cx, cy - 10, 11, 0xFF7A6A5A, 4);
@@ -154,61 +219,79 @@ public partial class GmApp {
     }
 
     // ---------------- 开局准备 ----------------
+    static string KindName(int k) {
+        if (k == World.KGoldM) { return Tr.T("kind.goldM", "金块"); }
+        if (k == World.KGoldL) { return Tr.T("kind.goldL", "大金块"); }
+        if (k == World.KDiamond) { return Tr.T("kind.diamond", "钻石"); }
+        if (k == World.KCrystal) { return Tr.T("kind.crystal", "紫晶"); }
+        if (k == World.KCart) { return Tr.T("kind.cart", "矿车"); }
+        if (k == World.KPangolin) { return Tr.T("kind.pangolin", "穿山甲"); }
+        if (k == World.KMagnet) { return Tr.T("kind.magnet", "磁晶石"); }
+        if (k == World.KRune) { return Tr.T("kind.rune", "符文石"); }
+        if (k == World.KIce) { return Tr.T("kind.ice", "冰封金"); }
+        if (k == World.KFish) { return Tr.T("kind.fish", "灯笼鱼"); }
+        if (k == World.KHeart) { return Tr.T("kind.heart", "金脉之心"); }
+        if (k == World.KTnt) { return Tr.T("kind.tnt", "TNT"); }
+        if (k == World.KGas) { return Tr.T("kind.gas", "沼气泡"); }
+        if (k == World.KBag) { return Tr.T("kind.bag", "神秘袋"); }
+        return Tr.T("kind.rockL", "大石头");
+    }
+
     void DrawPrep() {
         Art.Sky(this.theme, this.time);
         Art.Underground(this.theme, this.curSpec.seed % 997);
         Ui.Dim(0.45);
         Profile p = this.prof;
         bool daily = this.mode == World.ModeDaily;
-        if (Ui.Button(24, 20, 120, 46, "← 返回", 0xFF5A4A3A, true, 17)) { Au.Click(); if (daily) { this.Go(SMenu); this.MenuScene(); } else { this.Go(SMap); } return; }
+        if (this.Btn(24, 20, 140, 46, Tr.T("ui.back", "← 返回"), 0xFF5A4A3A, true, 17)) { Au.Click(); if (daily) { this.Go(SMenu); this.MenuScene(); } else { this.Go(SMap); } return; }
         this.CoinSign(1036, 18);
-        // 左：关卡卡片
         double x = 60; double y = 100; double w = 520; double h = 540;
         Art.Parchment(x, y, w, h);
-        string title = daily ? "每日矿井 · " + Day.Format(Day.Today()) : "第 " + Convert.ToString(this.curLevel) + " 关 · " + this.curSpec.name;
-        G.TextC(x + w / 2, y + 44, title, 0xFF4A2A12, 28, true);
-        G.TextC(x + w / 2, y + 80, Levels.BiomeName(this.curSpec.biome) + " · " + Convert.ToString((int)this.curSpec.time) + " 秒" + (this.curSpec.vents > 0 ? " · 熔岩喷口 ×" + Convert.ToString(this.curSpec.vents) : ""), 0xFF8A5A30, 16, false);
-        string[] lines = new string[] { "过关目标", "★★ 两星", "★★★ 三星" };
+        string title = daily ? Tr.F("intro.daily", "每日矿井 · {0}", Day.Format(Day.Today())) : Tr.F("intro.level", "第 {0} 关 · {1}", Convert.ToString(this.curLevel), Levels.Name(this.curLevel));
+        GmApp.TC(x + w / 2, y + 44, title, 0xFF4A2A12, 28, true, w - 60);
+        string sub = Levels.BiomeName(this.curSpec.biome) + " · " + Tr.F("prep.seconds", "{0} 秒", Convert.ToString((int)this.curSpec.time));
+        if (this.curSpec.vents > 0) { sub = sub + " · " + Tr.F("prep.vents", "熔岩喷口 ×{0}", Convert.ToString(this.curSpec.vents)); }
+        GmApp.TC(x + w / 2, y + 80, sub, 0xFF8A5A30, 16, false, w - 60);
+        string[] lines = new string[] { Tr.T("prep.target", "过关目标"), "★★ " + Tr.T("prep.star2", "两星"), "★★★ " + Tr.T("prep.star3", "三星") };
         for (int i = 0; i < 3; i = i + 1) {
             double yy = y + 130 + i * 40;
-            G.TextL(x + 70, yy, lines[i], 0xFF6A4A2A, 18, i == 0);
+            GmApp.TL(x + 70, yy, lines[i], 0xFF6A4A2A, 18, i == 0, 250);
             G.TextR(x + w - 70, yy, Art.Money(this.calib[i]), 0xFF3A2410, 20, true);
             G.Line(x + 60, yy + 18, x + w - 60, yy + 18, 0x208A5A30, 1);
         }
         int bestV = daily ? (p.dailyDay == Day.Today() ? p.dailyBest : 0) : p.best[this.curLevel];
-        G.TextC(x + w / 2, y + 262, bestV > 0 ? "你的最佳：" + Art.Money(bestV) : "还没挖过这里", 0xFF8A6A4A, 15, false);
+        GmApp.TC(x + w / 2, y + 262, bestV > 0 ? Tr.F("prep.best", "你的最佳：{0}", Art.Money(bestV)) : Tr.T("prep.never", "还没挖过这里"), 0xFF8A6A4A, 15, false, w - 60);
         if (!daily) { this.StarRow(x + w / 2, y + 296, p.stars[this.curLevel], 30); }
-        // 本关物件
-        G.TextL(x + 40, y + 340, "矿藏", 0xFF6A4A2A, 16, true);
+        GmApp.TL(x + 40, y + 340, Tr.T("prep.loot", "矿藏"), 0xFF6A4A2A, 16, true, 200);
         int[] show = new int[] { World.KGoldM, World.KGoldL, World.KDiamond, World.KCrystal, World.KCart, World.KPangolin, World.KMagnet, World.KRune, World.KIce, World.KFish, World.KHeart, World.KTnt, World.KGas, World.KBag, World.KRockL };
-        string[] nm = new string[] { "金块", "大金块", "钻石", "紫晶", "矿车", "穿山甲", "磁晶石", "符文石", "冰封金", "灯笼鱼", "金脉之心", "TNT", "沼气泡", "神秘袋", "大石头" };
         double tx = x + 40; double ty = y + 372;
         for (int i = 0; i < show.Length; i = i + 1) {
             int n = this.curSpec.counts[show[i]];
             if (n <= 0) { continue; }
-            string t = nm[i] + "×" + Convert.ToString(n);
-            double tw = G.Measure(t, 14) + 20;
-            if (tx + tw > x + w - 30) { tx = x + 40; ty = ty + 32; }
+            string t = GmApp.KindName(show[i]) + " ×" + Convert.ToString(n);
+            double tfs = Tr.Fit(t, w - 110, 14, 10);
+            double tw = G.Measure(t, tfs) + 20;
+            if (tx + tw > x + w - 30) { tx = x + 40; ty = ty + 30; }
+            if (ty > y + h - 120) { break; }
             bool bad = show[i] == World.KTnt || show[i] == World.KGas || show[i] == World.KRockL;
             G.RRect(tx, ty - 12, tw, 24, 12, bad ? 0x30A0301E : 0x302E7A3A);
-            G.TextC(tx + tw / 2, ty, t, bad ? 0xFF8A2A1E : 0xFF2E5A2E, 14, true);
+            G.TextC(tx + tw / 2, ty, t, bad ? 0xFF8A2A1E : 0xFF2E5A2E, tfs, true);
             tx = tx + tw + 8;
         }
         string[] tips = new string[] {
-            "摆到正下方时放钩最快到底，斜着放能够到两边",
-            "大金块值钱但很重：剩不到 10 秒就别贪了",
-            "连续抓值钱货有「连抓」加成，抓到石头会断",
-            "达标后按回车提前收工，剩余每秒多给 $5",
-            "钱袋、钻石轻巧又值钱，优先抓它们",
-            "工坊的绞盘升级能让所有东西拉得更快" };
-        string tipText = this.curSpec.tip != null && !daily ? this.curSpec.tip : tips[(this.curLevel + Day.Today()) % tips.Length];
+            Tr.T("tip.0", "摆到正下方时放钩最快到底，斜着放能够到两边"),
+            Tr.T("tip.1", "大金块值钱但很重：剩不到 10 秒就别贪了"),
+            Tr.T("tip.2", "连续抓值钱货有「连抓」加成，抓到石头会断"),
+            Tr.T("tip.3", "达标后按回车提前收工，剩余每秒多给 $5"),
+            Tr.T("tip.4", "钱袋、钻石轻巧又值钱，优先抓它们"),
+            Tr.T("tip.5", "工坊的绞盘升级能让所有东西拉得更快") };
         bool isNew = this.curSpec.tip != null && !daily;
-        G.RRect(x + 30, y + h - 96, w - 60, 66, 10, isNew ? 0x302A6A8A : 0x208A5A30);
-        G.TextC(x + w / 2, y + h - 78, isNew ? "新机制" : "小贴士", isNew ? 0xFF2A6A8A : 0xFF8A5A30, 15, true);
-        G.TextWrap(x + 50, y + h - 62, w - 100, tipText, isNew ? 0xFF2A4A5A : 0xFF6A4A2A, 14, 19);
-        // 右：补给
+        string tipText = isNew ? Levels.Tip(this.curLevel) : tips[(this.curLevel + Day.Today()) % tips.Length];
+        G.RRect(x + 30, y + h - 104, w - 60, 76, 10, isNew ? 0x302A6A8A : 0x208A5A30);
+        GmApp.TC(x + w / 2, y + h - 88, isNew ? Tr.T("map.newMech", "新机制") : Tr.T("prep.tipTitle", "小贴士"), isNew ? 0xFF2A6A8A : 0xFF8A5A30, 15, true, w - 100);
+        GmApp.Para(x + 50, y + h - 74, w - 100, 44, tipText, isNew ? 0xFF2A4A5A : 0xFF6A4A2A, 14);
         double rx = 620; double ry = 100;
-        G.TextL(rx, ry + 10, "开局补给（花金币，只管这一关）", 0xFFFFE6B0, 18, true);
+        GmApp.TL(rx, ry + 10, Tr.T("prep.supplyTitle", "开局补给（花金币，只管这一关）"), 0xFFFFE6B0, 18, true, 600);
         int[] pr = GmApp.SupplyPrice();
         for (int i = 0; i < 6; i = i + 1) {
             double cx = rx + (i % 3) * 205; double cy = ry + 40 + (i / 3) * 214;
@@ -217,23 +300,24 @@ public partial class GmApp {
             G.Shadow(cx, cy + 6, 195, 200, 12, 12, 0x90000000);
             G.RGrad(cx, cy, 195, 200, 12, on ? 0xFFFFF0C0 : 0xFFF6E6C0, on ? 0xFFE8D090 : 0xFFE2C890);
             G.RStroke(cx, cy, 195, 200, 12, on ? 0xFF2E8A4A : (hov ? 0xFFFFD060 : 0xFF7A4E28), on ? 3 : 2);
-            Art.OfferIcon(i, cx + 97, cy + 48, this.time);
-            G.TextC(cx + 97, cy + 96, World.OfferName(i), 0xFF4A2A12, 18, true);
-            G.TextWrap(cx + 14, cy + 112, 167, World.OfferDesc(i), 0xFF6A4A2A, 12, 16);
-            string lbl = i == 0 ? (this.supplyDyn > 0 ? "+" + Convert.ToString(this.supplyDyn) + " 根 · " + Convert.ToString(pr[0]) : "加一根 · " + Convert.ToString(pr[0])) : (on ? "已选 ✓" : Convert.ToString(pr[i]) + " 金币");
+            Art.OfferIcon(i, cx + 97, cy + 44, this.time);
+            GmApp.TC(cx + 97, cy + 90, World.OfferName(i), 0xFF4A2A12, 18, true, 175);
+            GmApp.Para(cx + 12, cy + 104, 171, 46, World.OfferDesc(i), 0xFF6A4A2A, 12);
+            string lbl = i == 0 ? (this.supplyDyn > 0 ? Tr.F("prep.dynCount", "+{0} 根 · {1}", Convert.ToString(this.supplyDyn), Convert.ToString(pr[0])) : Tr.F("prep.dynAdd", "加一根 · {0}", Convert.ToString(pr[0])))
+                : (on ? Tr.T("prep.selected", "已选 ✓") : Tr.F("ui.coinPrice", "{0} 金币", Convert.ToString(pr[i])));
             bool afford = p.coins - this.SupplyCost() >= pr[i] || on;
             if (i == 0) { afford = p.coins - this.SupplyCost() >= pr[0] && this.supplyDyn < 3; }
-            if (Ui.Button(cx + 16, cy + 152, 163, 38, lbl, on ? 0xFF2E8A4A : (afford ? 0xFFD08A1E : 0xFF6A5A4A), true, 15)) {
+            if (this.Btn(cx + 16, cy + 152, 163, 38, lbl, on ? 0xFF2E8A4A : (afford ? 0xFFD08A1E : 0xFF6A5A4A), true, 15)) {
                 if (i == 0) {
-                    if (afford) { this.supplyDyn = this.supplyDyn + 1; Au.Buy(); } else if (this.supplyDyn > 0) { this.supplyDyn = 0; Au.Click(); } else { Au.Deny(); this.Toast("金币不够"); }
+                    if (afford) { this.supplyDyn = this.supplyDyn + 1; Au.Buy(); } else if (this.supplyDyn > 0) { this.supplyDyn = 0; Au.Click(); } else { Au.Deny(); this.Toast(Tr.T("toast.noCoins", "金币不够")); }
                 } else if (on) { this.supply[i] = false; Au.Click(); }
                 else if (afford) { this.supply[i] = true; Au.Buy(); }
-                else { Au.Deny(); this.Toast("金币不够 · 过关能赚金币"); }
+                else { Au.Deny(); this.Toast(Tr.T("toast.noCoinsEarn", "金币不够 · 过关能赚金币")); }
             }
         }
-        G.TextL(rx, 586, "自带炸药 " + Convert.ToString(1 + p.upPack) + " 根（工坊升级炸药袋可加）", 0xC0FFE6B0, 14, false);
-        G.TextL(rx, 610, "补给花费 " + Convert.ToString(this.SupplyCost()) + " 金币", 0xFFFFE07A, 16, true);
-        if (Ui.Button(960, 586, 270, 64, "下矿!", 0xFF2E8A4A, true, 26)) { this.StartPrepared(); return; }
+        GmApp.TL(rx, 586, Tr.F("prep.ownDyn", "自带炸药 {0} 根（工坊升级炸药袋可加）", Convert.ToString(1 + p.upPack)), 0xC0FFE6B0, 14, false, 330);
+        GmApp.TL(rx, 610, Tr.F("prep.cost", "补给花费 {0} 金币", Convert.ToString(this.SupplyCost())), 0xFFFFE07A, 16, true, 330);
+        if (this.Btn(960, 586, 270, 64, Tr.T("prep.go", "下矿!"), 0xFF2E8A4A, true, 26)) { this.StartPrepared(); return; }
     }
 
     // ---------------- 结算 ----------------
@@ -244,14 +328,14 @@ public partial class GmApp {
         Ui.Dim(Math.Min(0.6, (t - 0.4) * 2));
         World w = this.world;
         Profile p = this.prof;
-        double pw = 580; double ph = 450;
-        double x = 640 - pw / 2; double y = 150 + (1 - pp) * 60;
+        double pw = 600; double ph = 460;
+        double x = 640 - pw / 2; double y = 140 + (1 - pp) * 60;
         Art.Parchment(x, y, pw, ph);
         bool endless = this.mode == World.ModeEndless;
         string title;
-        if (this.resultPassed) { title = endless ? "第 " + Convert.ToString(w.level) + " 层 达标!" : "过关!"; }
-        else { title = endless ? "深挖止步 第 " + Convert.ToString(w.level) + " 层" : "没达标…"; }
-        G.TextC(640, y + 46, title, this.resultPassed ? 0xFF2E7A3A : 0xFFA0301E, 34, true);
+        if (this.resultPassed) { title = endless ? Tr.F("result.layerPass", "第 {0} 层 达标!", Convert.ToString(w.level)) : Tr.T("result.pass", "过关!"); }
+        else { title = endless ? Tr.F("result.endlessOver", "深挖止步 第 {0} 层", Convert.ToString(w.level)) : Tr.T("result.fail", "没达标…"); }
+        GmApp.TC(640, y + 46, title, this.resultPassed ? 0xFF2E7A3A : 0xFFA0301E, 34, true, pw - 200);
         double ry = y + 90;
         if (!endless && this.resultPassed) {
             for (int i = 0; i < 3; i = i + 1) {
@@ -269,93 +353,98 @@ public partial class GmApp {
         int earned = Math.Max(0, w.money - w.levelStartMoney);
         string[] k; string[] v;
         if (endless) {
-            k = new string[] { "累计金钱", "本层目标", "本层最值钱一抓", "历史最深" };
-            v = new string[] { Art.Money(w.money), Art.Money(w.target), Art.Money(w.bestGrab), "第 " + Convert.ToString(p.endlessBest) + " 层" };
+            k = new string[] { Tr.T("result.totalMoney", "累计金钱"), Tr.T("result.layerTarget", "本层目标"), Tr.T("result.bestGrab", "最值钱一抓"), Tr.T("result.deepest", "历史最深") };
+            v = new string[] { Art.Money(w.money), Art.Money(w.target), Art.Money(w.bestGrab), Tr.F("result.layerN", "第 {0} 层", Convert.ToString(p.endlessBest)) };
         } else {
-            k = new string[] { "本关收入", "过关目标", "最值钱一抓", "获得金币" };
+            k = new string[] { Tr.T("result.earned", "本关收入"), Tr.T("prep.target", "过关目标"), Tr.T("result.bestGrab", "最值钱一抓"), Tr.T("result.coins", "获得金币") };
             v = new string[] { Art.Money(earned), Art.Money(w.target), Art.Money(w.bestGrab), "+" + Convert.ToString(this.resultCoins) };
         }
         for (int i = 0; i < 4; i = i + 1) {
             double yy = ry + 20 + i * 34;
-            G.TextL(x + 100, yy, k[i], 0xFF6A4A2A, 17, false);
-            G.TextR(x + pw - 100, yy, v[i], i == 3 && !endless ? 0xFFC07A10 : 0xFF3A2410, 19, true);
-            G.Line(x + 90, yy + 16, x + pw - 90, yy + 16, 0x208A5A30, 1);
+            GmApp.TL(x + 90, yy, k[i], 0xFF6A4A2A, 17, false, 250);
+            G.TextR(x + pw - 90, yy, v[i], i == 3 && !endless ? 0xFFC07A10 : 0xFF3A2410, 19, true);
+            G.Line(x + 80, yy + 16, x + pw - 80, yy + 16, 0x208A5A30, 1);
         }
         double ly = ry + 166;
         if (!this.resultPassed && w.failHint != null) {
-            G.RRect(x + 40, ly - 14, pw - 80, 30, 8, 0x30A0301E);
-            G.TextC(640, ly + 1, "提示：" + w.failHint, 0xFF8A2A1E, 14, true);
-            ly = ly + 36;
+            string hint = Tr.F("result.hint", "提示：{0}", w.failHint);
+            double hfs = 14;
+            List<string> hl = Tr.Wrap(hint, pw - 100, hfs);
+            if (hl.Count > 2) { hfs = 12; hl = Tr.Wrap(hint, pw - 100, hfs); }
+            double hh = Math.Min(2, hl.Count) * (hfs + 5) + 12;
+            G.RRect(x + 40, ly - 14, pw - 80, hh, 8, 0x30A0301E);
+            for (int i = 0; i < hl.Count && i < 2; i = i + 1) { GmApp.TC(640, ly + 1 + i * (hfs + 5), hl[i], 0xFF8A2A1E, hfs, true, pw - 100); }
+            ly = ly + hh + 8;
         } else if (this.timeBonus > 0) {
-            G.TextC(640, ly, "提前收工奖励 +" + Art.Money(this.timeBonus), 0xFF2E7A3A, 15, true);
+            GmApp.TC(640, ly, Tr.F("result.timeBonus", "提前收工奖励 +{0}", Art.Money(this.timeBonus)), 0xFF2E7A3A, 15, true, pw - 80);
             ly = ly + 26;
         }
-        if (endless && !this.resultPassed) { G.TextC(640, ly, "折算金币 +" + Convert.ToString(this.resultCoins) + (this.newRecord ? " · 新纪录!" : ""), 0xFFC07A10, 15, true); ly = ly + 24; }
-        else if (this.newRecord) { G.TextC(640, ly, "新纪录!", 0xFFC0501E, 16, true); ly = ly + 24; }
-        G.TextC(640, ly, this.NextGoal(), 0xFF6A5A8A, 14, false);
-        if (this.resultPassed && !endless) { Ui.SealStamp(x + pw - 62, y + 52, 72, t - 0.7, -14, "过关"); }
+        if (endless && !this.resultPassed) {
+            string cs = Tr.F("result.convert", "折算金币 +{0}", Convert.ToString(this.resultCoins));
+            if (this.newRecord) { cs = cs + " · " + Tr.T("result.record", "新纪录!"); }
+            GmApp.TC(640, ly, cs, 0xFFC07A10, 15, true, pw - 80); ly = ly + 24;
+        }
+        else if (this.newRecord) { GmApp.TC(640, ly, Tr.T("result.record", "新纪录!"), 0xFFC0501E, 16, true, pw - 80); ly = ly + 24; }
+        GmApp.TC(640, ly, this.NextGoal(), 0xFF6A5A8A, 14, false, pw - 80);
+        if (this.resultPassed && !endless) { GmApp.Stamp(x + pw - 70, y + 50, Tr.T("result.stamp", "过关"), t - 0.7, -14); }
         bool en = t > 0.9;
         double by = y + ph - 74;
         if (this.mode == World.ModeCampaign) {
-            if (Ui.Button(x + 30, by, 160, 50, "地图", 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMap); return; }
-            if (Ui.Button(x + 210, by, 160, 50, "重玩", 0xFF8A5A2A, en, 18)) { Au.Click(); this.OpenPrep(this.curLevel); return; }
+            if (this.Btn(x + 30, by, 170, 50, Tr.T("result.map", "地图"), 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMap); return; }
+            if (this.Btn(x + 215, by, 170, 50, Tr.T("result.replay", "重玩"), 0xFF8A5A2A, en, 18)) { Au.Click(); this.OpenPrep(this.curLevel); return; }
             bool hasNext = this.resultPassed && this.curLevel < Levels.Count;
-            if (Ui.Button(x + 390, by, 160, 50, hasNext ? "下一关 →" : "再试一次", 0xFFD08A1E, en, 18)) { this.ResultPrimary(); return; }
+            if (this.Btn(x + 400, by, 170, 50, hasNext ? Tr.T("result.next", "下一关 →") : Tr.T("result.retry", "再试一次"), 0xFFD08A1E, en, 18)) { this.ResultPrimary(); return; }
         } else if (this.mode == World.ModeDaily) {
-            if (Ui.Button(x + 60, by, 210, 50, "回主菜单", 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMenu); this.MenuScene(); return; }
-            if (Ui.Button(x + pw - 270, by, 210, 50, "再挑战", 0xFFD08A1E, en, 18)) { Au.Click(); this.OpenDaily(); return; }
+            if (this.Btn(x + 60, by, 220, 50, Tr.T("ui.toMenu", "回主菜单"), 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMenu); this.MenuScene(); return; }
+            if (this.Btn(x + pw - 280, by, 220, 50, Tr.T("result.again", "再挑战"), 0xFFD08A1E, en, 18)) { Au.Click(); this.OpenDaily(); return; }
         } else {
-            if (Ui.Button(x + 60, by, 210, 50, "回主菜单", 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMenu); this.MenuScene(); return; }
-            if (Ui.Button(x + pw - 270, by, 210, 50, this.resultPassed ? "进入商店" : "重新深挖", 0xFFD08A1E, en, 18)) { this.ResultPrimary(); return; }
+            if (this.Btn(x + 60, by, 220, 50, Tr.T("ui.toMenu", "回主菜单"), 0xFF7A4E28, en, 18)) { Au.Click(); this.Go(SMenu); this.MenuScene(); return; }
+            if (this.Btn(x + pw - 280, by, 220, 50, this.resultPassed ? Tr.T("result.toShop", "进入商店") : Tr.T("result.redig", "重新深挖"), 0xFFD08A1E, en, 18)) { this.ResultPrimary(); return; }
         }
         if (Ui.clicked) { Ui.clicked = false; }
     }
 
-    // 下一个目标（"再来一局"的钩子）
     string NextGoal() {
         Profile p = this.prof;
         int ts = p.TotalStars();
-        if ((p.skinsOwned & 2) == 0) { return "再得 " + Convert.ToString(15 - ts) + " 颗星解锁「牛仔」皮肤"; }
+        if ((p.skinsOwned & 2) == 0) { return Tr.F("goal.cowboy", "再得 {0} 颗星解锁「{1}」皮肤", Convert.ToString(15 - ts), Profile.SkinName(1)); }
         for (int w2 = 0; w2 < 3; w2 = w2 + 1) {
             int lv = p.UpLevel(w2);
             if (lv < Profile.UpMax(w2)) {
                 int cost = Profile.UpCost(w2)[lv];
-                if (p.coins >= cost) { return "金币够了：去工坊把" + Profile.UpName(w2) + "升到 " + Convert.ToString(lv + 1) + " 级"; }
+                if (p.coins >= cost) { return Tr.F("goal.upgrade", "金币够了：去工坊把{0}升到 {1} 级", Profile.UpName(w2), Convert.ToString(lv + 1)); }
             }
         }
         int c = p.Cleared();
-        if (c < 18) { return "通关第 18 关解锁「潜水员」皮肤"; }
-        if (c < 24) { return "通关第 24 关解锁「熔岩骑士」皮肤"; }
-        if (ts < 80) { return "集齐 80 颗星解锁「金冠矿王」 · 当前 " + Convert.ToString(ts); }
-        return "成就 " + Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count);
+        if (c < 18) { return Tr.F("goal.clearSkin", "通关第 {0} 关解锁「{1}」皮肤", "18", Profile.SkinName(3)); }
+        if (c < 24) { return Tr.F("goal.clearSkin", "通关第 {0} 关解锁「{1}」皮肤", "24", Profile.SkinName(4)); }
+        if (ts < 80) { return Tr.F("goal.crown", "集齐 80 颗星解锁「{0}」 · 当前 {1}", Profile.SkinName(5), Convert.ToString(ts)); }
+        return Tr.F("goal.ach", "成就 {0}", Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count));
     }
 
     // ---------------- 暂停 ----------------
     void DrawPause() {
         Ui.Dim(0.6);
-        if (this.pauseSettings) {
-            this.DrawSettingsPanel(340, 110, true);
-            return;
-        }
-        Art.Parchment(460, 170, 360, 380);
-        G.TextC(640, 214, "暂停", 0xFF5A3418, 34, true);
-        if (Ui.Button(520, 256, 240, 52, "继续", 0xFFD08A1E, true, 21)) { Au.Click(); this.paused = false; return; }
+        if (this.pauseSettings) { this.DrawSettingsBody(true); return; }
+        Art.Parchment(450, 170, 380, 380);
+        GmApp.TC(640, 214, Tr.T("pause.title", "暂停"), 0xFF5A3418, 34, true, 320);
+        if (this.Btn(510, 256, 260, 52, Tr.T("pause.resume", "继续"), 0xFFD08A1E, true, 21)) { Au.Click(); this.paused = false; return; }
         if (this.mode != World.ModeEndless) {
-            if (Ui.Button(520, 320, 240, 46, "重新开始", 0xFF8A5A2A, true, 18)) {
+            if (this.Btn(510, 320, 260, 46, Tr.T("pause.restart", "重新开始"), 0xFF8A5A2A, true, 18)) {
                 Au.Click(); this.paused = false;
                 if (this.mode == World.ModeDaily) { this.OpenDaily(); } else { this.OpenPrep(this.curLevel); }
                 return;
             }
         } else {
-            G.TextC(640, 343, "深挖进度在每层结束时自动保存", 0xFF8A6A4A, 14, false);
+            GmApp.TC(640, 343, Tr.T("pause.endlessSaved", "深挖进度在每层结束时自动保存"), 0xFF8A6A4A, 14, false, 340);
         }
-        if (Ui.Button(520, 378, 240, 46, "设置", 0xFF4A6A8A, true, 18)) { Au.Click(); this.pauseSettings = true; }
-        if (Ui.Button(520, 436, 240, 46, this.mode == World.ModeCampaign ? "回地图" : "回主菜单", 0xFF7A4E28, true, 18)) {
+        if (this.Btn(510, 378, 260, 46, Tr.T("menu.settings", "设置"), 0xFF4A6A8A, true, 18)) { Au.Click(); this.pauseSettings = true; }
+        if (this.Btn(510, 436, 260, 46, this.mode == World.ModeCampaign ? Tr.T("pause.toMap", "回地图") : Tr.T("ui.toMenu", "回主菜单"), 0xFF7A4E28, true, 18)) {
             Au.Click(); this.paused = false;
             if (this.mode == World.ModeCampaign) { this.Go(SMap); } else { this.Go(SMenu); this.MenuScene(); }
             return;
         }
-        G.TextC(640, 512, "P / Esc 继续", 0x90603A1E, 13, false);
+        GmApp.TC(640, 512, Tr.T("pause.keys", "P / Esc 继续"), 0x90603A1E, 13, false, 340);
         if (Ui.clicked) { Ui.clicked = false; }
     }
 
@@ -381,15 +470,15 @@ public partial class GmApp {
         G.Shadow(40, 448, 240, 70, 6, 12, 0x90000000);
         G.RGrad(36, 440, 248, 76, 6, 0xFF9A6A3A, 0xFF6A4220);
         G.Rect(36, 440, 248, 8, 0xFFB07A44);
-        G.TextC(160, 482, "童叟无欺", 0x60FFE6B0, 18, true);
-        Art.Sign(60, 26, 200, 72);
-        G.TextC(160, 52, "鼹鼠杂货铺", 0xFFFFE07A, 20, true);
-        G.TextC(160, 78, "深挖第 " + Convert.ToString(w.level + 1) + " 层前", 0xFFE8D0A0, 14, false);
+        GmApp.TC(160, 482, Tr.T("shop.motto", "童叟无欺"), 0x60FFE6B0, 18, true, 220);
+        Art.Sign(50, 26, 220, 72);
+        GmApp.TC(160, 52, Tr.T("shop.name", "鼹鼠杂货铺"), 0xFFFFE07A, 20, true, 200);
+        GmApp.TC(160, 78, Tr.F("shop.before", "深挖第 {0} 层前", Convert.ToString(w.level + 1)), 0xFFE8D0A0, 14, false, 200);
         Art.Sign(952, 22, 300, 70);
         Art.Coin(984, 57, 16);
         G.TextL(1008, 57, Art.Money(w.money), 0xFFFFE07A, 28, true);
-        G.TextC(640, 52, "挑点好东西再往下挖", 0xFFFFE6B0, 30, true);
-        G.TextC(640, 92, "下一层目标 " + Art.Money(World.EndlessTarget(w.level + 1)) + " · 花的是本局累计金钱", 0xC0FFE6B0, 16, false);
+        GmApp.TC(610, 52, Tr.T("shop.title", "挑点好东西再往下挖"), 0xFFFFE6B0, 30, true, 600);
+        GmApp.TC(610, 92, Tr.F("shop.sub", "下一层目标 {0} · 花的是本局累计金钱", Art.Money(World.EndlessTarget(w.level + 1))), 0xC0FFE6B0, 16, false, 600);
         for (int i = 0; i < w.offers.Count; i = i + 1) {
             Offer o = w.offers[i];
             double cx = 330 + i * 230; double cy = 140;
@@ -401,32 +490,32 @@ public partial class GmApp {
             G.RStroke(cx, cy - lift, cw, ch, 14, hov ? 0xFFFFD060 : 0xFF7A4E28, hov ? 3 : 2);
             G.Circle(cx + cw / 2, cy + 74 - lift, 46, 0x308A5A30);
             Art.OfferIcon(o.kind, cx + cw / 2, cy + 74 - lift, this.time);
-            G.TextC(cx + cw / 2, cy + 148 - lift, World.OfferName(o.kind), 0xFF4A2A12, 22, true);
-            G.TextWrap(cx + 20, cy + 170 - lift, cw - 40, World.OfferDesc(o.kind), 0xFF6A4A2A, 14, 20);
-            if (o.kind == 0) { G.TextC(cx + cw / 2, cy + 236 - lift, "持有 " + Convert.ToString(w.dynamite) + " / 5", 0xFF8A6A4A, 13, false); }
-            if (o.sold) { Ui.Seal(cx + cw / 2, cy + ch - 46, 64, 0.9, "已购"); }
+            GmApp.TC(cx + cw / 2, cy + 148 - lift, World.OfferName(o.kind), 0xFF4A2A12, 22, true, cw - 20);
+            GmApp.Para(cx + 16, cy + 166 - lift, cw - 32, 64, World.OfferDesc(o.kind), 0xFF6A4A2A, 14);
+            if (o.kind == 0) { GmApp.TC(cx + cw / 2, cy + 240 - lift, Tr.F("shop.holding", "持有 {0} / 5", Convert.ToString(w.dynamite)), 0xFF8A6A4A, 13, false, cw - 20); }
+            if (o.sold) { GmApp.Badge(cx + cw / 2, cy + ch - 46, Tr.T("shop.sold", "已购"), 0xFFB8302A, cw - 30); }
             else {
                 bool can = w.money >= o.price && !(o.kind == 0 && w.dynamite >= 5);
-                if (Ui.Button(cx + 22, cy + ch - 68, cw - 44, 48, Art.Money(o.price), can ? 0xFFD08A1E : 0xFF6A5A4A, true, 20)) {
-                    if (w.Buy(i)) { Au.Buy(); Au.Cash(); this.fx.Burst(cx + cw / 2, cy + 74, 24, 0xFFFFD84A, 260, 3.5); this.Toast("买到了 " + World.OfferName(o.kind) + "!"); }
-                    else { Au.Deny(); this.Toast(o.kind == 0 && w.dynamite >= 5 ? "炸药最多带 5 根" : "钱不够…"); }
+                if (this.Btn(cx + 22, cy + ch - 68, cw - 44, 48, Art.Money(o.price), can ? 0xFFD08A1E : 0xFF6A5A4A, true, 20)) {
+                    if (w.Buy(i)) { Au.Buy(); Au.Cash(); this.fx.Burst(cx + cw / 2, cy + 74, 24, 0xFFFFD84A, 260, 3.5); this.Toast(Tr.F("toast.bought", "买到了 {0}!", World.OfferName(o.kind))); }
+                    else { Au.Deny(); this.Toast(o.kind == 0 && w.dynamite >= 5 ? Tr.T("toast.dynMax", "炸药最多带 5 根") : Tr.T("toast.noMoney", "钱不够…")); }
                 }
             }
         }
-        if (Ui.Button(840, 560, 300, 64, "继续深挖 →", 0xFF2E8A4A, true, 24)) { Au.Click(); this.NextEndless(); return; }
-        G.TextC(990, 650, "回车 直接出发 · 进度已保存", 0x90FFE6B0, 14, false);
+        if (this.Btn(820, 560, 340, 64, Tr.T("shop.continue", "继续深挖 →"), 0xFF2E8A4A, true, 24)) { Au.Click(); this.NextEndless(); return; }
+        GmApp.TC(990, 650, Tr.T("shop.enterHint", "回车 直接出发 · 进度已保存"), 0x90FFE6B0, 14, false, 380);
         Art.Sign(60, 560, 600, 90);
-        G.TextL(84, 590, "行囊", 0xFFFFE07A, 18, true);
+        GmApp.TL(84, 590, Tr.T("shop.bag", "行囊"), 0xFFFFE07A, 18, true, 130);
         for (int i = 0; i < w.dynamite; i = i + 1) { Art.Stick(98 + i * 22, 628, 1.2); }
-        G.TextL(230, 590, "历史最深 第 " + Convert.ToString(this.prof.endlessBest) + " 层", 0xFFE8D0A0, 15, false);
+        GmApp.TL(230, 590, Tr.F("shop.deepest", "历史最深 第 {0} 层", Convert.ToString(this.prof.endlessBest)), 0xFFE8D0A0, 15, false, 410);
         this.fx.Draw();
     }
 
     // ---------------- 工坊 ----------------
     void DrawWorkshop() {
         this.WoodBg();
-        this.TopBar("工坊", true);
-        G.TextC(640, 84, "金币永久升级 · 对所有模式生效", 0xC0FFE6B0, 16, false);
+        this.TopBar(Tr.T("menu.workshop", "工坊"), true);
+        GmApp.TC(640, 84, Tr.T("work.sub", "金币永久升级 · 对所有模式生效"), 0xC0FFE6B0, 16, false, 700);
         Profile p = this.prof;
         for (int i = 0; i < 4; i = i + 1) {
             double cx = 70 + i * 290; double cy = 130; double cw = 270; double ch = 470;
@@ -436,29 +525,29 @@ public partial class GmApp {
             G.RStroke(cx, cy, cw, ch, 16, 0xFF7A4E28, 2);
             G.Circle(cx + cw / 2, cy + 90, 62, 0x308A5A30);
             this.UpIcon(i, cx + cw / 2, cy + 90);
-            G.TextC(cx + cw / 2, cy + 184, Profile.UpName(i), 0xFF4A2A12, 26, true);
-            for (int k = 0; k < mx; k = k + 1) {
-                double px = cx + cw / 2 + (k - (mx - 1) / 2.0) * 30;
-                G.RRect(px - 11, cy + 212, 22, 12, 4, k < lv ? 0xFFE0A42A : 0x40000000);
+            GmApp.TC(cx + cw / 2, cy + 184, Profile.UpName(i), 0xFF4A2A12, 26, true, cw - 30);
+            for (int kk = 0; kk < mx; kk = kk + 1) {
+                double px = cx + cw / 2 + (kk - (mx - 1) / 2.0) * 30;
+                G.RRect(px - 11, cy + 212, 22, 12, 4, kk < lv ? 0xFFE0A42A : 0x40000000);
             }
-            G.TextC(cx + cw / 2, cy + 246, "当前", 0xFF8A6A4A, 13, false);
-            G.TextWrap(cx + 22, cy + 264, cw - 44, lv == 0 ? "未升级" : Profile.UpDesc(i, lv), 0xFF4A2A12, 14, 19);
+            GmApp.TC(cx + cw / 2, cy + 246, Tr.T("work.now", "当前"), 0xFF8A6A4A, 13, false, cw - 30);
+            GmApp.Para(cx + 20, cy + 262, cw - 40, 50, lv == 0 ? Tr.T("work.none", "未升级") : Profile.UpDesc(i, lv), 0xFF4A2A12, 14);
             if (lv < mx) {
-                G.TextC(cx + cw / 2, cy + 322, "下一级", 0xFF2E7A3A, 13, true);
-                G.TextWrap(cx + 22, cy + 340, cw - 44, Profile.UpDesc(i, lv + 1), 0xFF2E5A2E, 14, 19);
+                GmApp.TC(cx + cw / 2, cy + 324, Tr.T("work.next", "下一级"), 0xFF2E7A3A, 13, true, cw - 30);
+                GmApp.Para(cx + 20, cy + 340, cw - 40, 50, Profile.UpDesc(i, lv + 1), 0xFF2E5A2E, 14);
                 int cost = Profile.UpCost(i)[lv];
                 bool can = p.coins >= cost;
-                if (Ui.Button(cx + 30, cy + ch - 76, cw - 60, 52, Convert.ToString(cost) + " 金币", can ? 0xFFD08A1E : 0xFF6A5A4A, true, 20)) {
+                if (this.Btn(cx + 30, cy + ch - 76, cw - 60, 52, Tr.F("ui.coinPrice", "{0} 金币", Convert.ToString(cost)), can ? 0xFFD08A1E : 0xFF6A5A4A, true, 20)) {
                     if (can) {
                         p.coins = p.coins - cost; p.SetUp(i, lv + 1);
                         Au.Buy(); Au.Cash();
                         this.fx.Burst(cx + cw / 2, cy + 90, 30, 0xFFFFD84A, 300, 4);
-                        this.fx.Text(cx + cw / 2, cy + 40, Profile.UpName(i) + " " + Convert.ToString(lv + 1) + " 级!", 0xFFFFE07A, 24);
+                        this.fx.Text(cx + cw / 2, cy + 40, Tr.F("work.leveled", "{0} {1} 级!", Profile.UpName(i), Convert.ToString(lv + 1)), 0xFFFFE07A, 24);
                         this.CheckAch(); this.Save();
-                    } else { Au.Deny(); this.Toast("金币不够 · 闯关、每日矿井都能赚"); }
+                    } else { Au.Deny(); this.Toast(Tr.T("toast.noCoinsWork", "金币不够 · 闯关、每日矿井都能赚")); }
                 }
             } else {
-                Ui.Seal(cx + cw / 2, cy + ch - 60, 70, 0.9, "满级");
+                GmApp.Badge(cx + cw / 2, cy + ch - 56, Tr.T("work.maxed", "满级"), 0xFFB8302A, cw - 40);
             }
         }
         this.fx.Draw();
@@ -479,8 +568,8 @@ public partial class GmApp {
     // ---------------- 衣柜 ----------------
     void DrawWardrobe() {
         this.WoodBg();
-        this.TopBar("衣柜", true);
-        G.TextC(640, 84, "换一身行头下矿 · 纯外观", 0xC0FFE6B0, 16, false);
+        this.TopBar(Tr.T("menu.wardrobe", "衣柜"), true);
+        GmApp.TC(640, 84, Tr.T("ward.sub", "换一身行头下矿 · 纯外观"), 0xC0FFE6B0, 16, false, 700);
         Profile p = this.prof;
         int keep = Art.skin;
         for (int i = 0; i < 6; i = i + 1) {
@@ -493,19 +582,20 @@ public partial class GmApp {
             G.Circle(cx + 110, cy + 128, 84, own ? 0x30FFFFFF : 0x20000000);
             Art.skin = i;
             Art.Mole(cx + 110, cy + 110, 0, 0, 1, this.time * 0.3 + i, 1.7);
-            G.TextL(cx + 210, cy + 50, Profile.SkinName(i), 0xFF4A2A12, 24, true);
-            G.TextWrap(cx + 210, cy + 84, 136, own ? "已拥有" : "解锁条件：" + Profile.SkinCond(i), own ? 0xFF2E7A3A : 0xFF6A4A2A, 14, 19);
-            if (cur) { Ui.Seal(cx + 278, cy + 200, 62, 0.9, "穿着"); }
+            GmApp.TL(cx + 206, cy + 50, Profile.SkinName(i), 0xFF4A2A12, 24, true, 144);
+            string cond = own ? Tr.T("ward.owned", "已拥有") : Tr.F("ward.cond", "解锁条件：{0}", Profile.SkinCond(i));
+            GmApp.Para(cx + 206, cy + 76, 144, 100, cond, own ? 0xFF2E7A3A : 0xFF6A4A2A, 14);
+            if (cur) { GmApp.Badge(cx + 278, cy + 210, Tr.T("ward.wearing", "穿着"), 0xFFB8302A, 140); }
             else if (own) {
-                if (Ui.Button(cx + 214, cy + 188, 128, 46, "换上", 0xFF2E8A4A, true, 18)) { Au.Click(); p.skin = i; this.Save(); }
+                if (this.Btn(cx + 210, cy + 188, 138, 46, Tr.T("ward.wear", "换上"), 0xFF2E8A4A, true, 18)) { Au.Click(); p.skin = i; this.Save(); }
             } else if (i == 2) {
                 bool can = p.coins >= 3000;
-                if (Ui.Button(cx + 214, cy + 188, 128, 46, "3000 金币", can ? 0xFFD08A1E : 0xFF6A5A4A, true, 16)) {
+                if (this.Btn(cx + 210, cy + 188, 138, 46, Tr.F("ui.coinPrice", "{0} 金币", "3000"), can ? 0xFFD08A1E : 0xFF6A5A4A, true, 16)) {
                     if (can) { p.coins = p.coins - 3000; p.skinsOwned = p.skinsOwned | 4; p.skin = 2; Au.Buy(); this.CheckAch(); this.Save(); }
-                    else { Au.Deny(); this.Toast("金币不够"); }
+                    else { Au.Deny(); this.Toast(Tr.T("toast.noCoins", "金币不够")); }
                 }
             } else {
-                GmApp.Lock(cx + 278, cy + 206);
+                GmApp.Lock(cx + 278, cy + 214);
             }
         }
         Art.skin = keep;
@@ -514,37 +604,45 @@ public partial class GmApp {
     // ---------------- 成就 ----------------
     void DrawAchievements() {
         this.WoodBg();
-        this.TopBar("成就", true);
+        this.TopBar(Tr.T("menu.achievements", "成就"), true);
         Profile p = this.prof;
-        G.TextC(640, 84, "已解锁 " + Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count), 0xFFFFE6B0, 17, true);
+        GmApp.TC(640, 84, Tr.F("ach.count", "已解锁 {0}", Convert.ToString(p.AchCount()) + " / " + Convert.ToString(Profile.achs.Count)), 0xFFFFE6B0, 17, true, 500);
         for (int i = 0; i < Profile.achs.Count; i = i + 1) {
             Ach a = Profile.achs[i];
             bool done = (p.achMask & (1 << i)) != 0;
             double cx = 40 + (i % 2) * 610; double cy = 106 + (i / 2) * 40;
             G.RRect(cx, cy, 590, 36, 8, done ? 0x50FFC850 : 0x30000000);
             GmApp.Medal(cx + 22, cy + 18, 11, done, 1);
-            G.TextL(cx + 44, cy + 18, a.name, done ? 0xFFFFE07A : 0xFFE8D0A0, 16, true);
-            G.TextL(cx + 168, cy + 18, a.desc, done ? 0xFFF6E2B0 : 0xA0E8D0A0, 13, false);
+            GmApp.TL(cx + 42, cy + 18, Profile.AchName(i), done ? 0xFFFFE07A : 0xFFE8D0A0, 15, true, 150);
+            // 描述：一行放得下就居中，否则断成两行
+            string ad = Profile.AchDesc(i);
+            int adc = done ? 0xFFF6E2B0 : 0xA0E8D0A0;
+            if (G.Measure(ad, 13) <= 250) { G.TextL(cx + 198, cy + 18, ad, adc, 13, false); }
+            else {
+                double afs = 12;
+                List<string> al = Tr.Wrap(ad, 250, afs);
+                while (al.Count > 2 && afs > 8) { afs = afs - 1; al = Tr.Wrap(ad, 250, afs); }
+                for (int li = 0; li < al.Count && li < 2; li = li + 1) { G.TextL(cx + 198, cy + 11 + li * (afs + 2), al[li], adc, afs, false); }
+            }
             int prog = Math.Min(a.goal, p.AchProgress(a));
             double pct = (double)prog / a.goal;
-            G.RRect(cx + 440, cy + 12, 100, 12, 6, 0x60000000);
-            G.RRect(cx + 441, cy + 13, 98 * pct, 10, 5, done ? 0xFF6AD86A : 0xFFE0A42A);
+            G.RRect(cx + 456, cy + 12, 84, 12, 6, 0x60000000);
+            G.RRect(cx + 457, cy + 13, 82 * pct, 10, 5, done ? 0xFF6AD86A : 0xFFE0A42A);
             string ptxt = a.goal >= 10000 ? Convert.ToString(prog / 1000) + "k/" + Convert.ToString(a.goal / 1000) + "k" : Convert.ToString(prog) + "/" + Convert.ToString(a.goal);
-            G.TextR(cx + 582, cy + 18, done ? "✓" : ptxt, done ? 0xFF9AF09A : 0xB0FFE6B0, 12, true);
+            G.TextR(cx + 584, cy + 18, done ? "✓" : ptxt, done ? 0xFF9AF09A : 0xB0FFE6B0, 12, true);
         }
     }
 
     // ---------------- 设置 ----------------
     void DrawSettingsScreen() {
         this.WoodBg();
-        this.TopBar("设置", true);
-        this.DrawSettingsPanel(340, 90, false);
+        this.TopBar(Tr.T("menu.settings", "设置"), true);
+        this.DrawSettingsBody(false);
     }
 
-    // 滑条：返回新值
     double Slider(double x, double y, double w, string label, double v) {
-        G.TextL(x, y, label, 0xFF4A2A12, 18, true);
-        double bx = x + 130; double bw = w - 200;
+        GmApp.TL(x, y, label, 0xFF4A2A12, 17, true, 150);
+        double bx = x + 160; double bw = w - 220;
         G.RRect(bx, y - 6, bw, 12, 6, 0x50000000);
         G.RRect(bx, y - 6, bw * v, 12, 6, 0xFFD08A1E);
         G.Circle(bx + bw * v, y, 13, 0xFF7A4E28);
@@ -557,7 +655,7 @@ public partial class GmApp {
         return v;
     }
     bool Toggle(double x, double y, double w, string label, bool on) {
-        G.TextL(x, y, label, 0xFF4A2A12, 18, true);
+        GmApp.TL(x, y, label, 0xFF4A2A12, 17, true, w - 90);
         double bx = x + w - 70;
         G.RRect(bx, y - 15, 64, 30, 15, on ? 0xFF2E8A4A : 0xFF8A7A6A);
         G.Circle(on ? bx + 49 : bx + 15, y, 12, 0xFFFFFFFF);
@@ -565,41 +663,50 @@ public partial class GmApp {
         return on;
     }
 
-    void DrawSettingsPanel(double x, double y, bool inPause) {
+    // 左：音量/画面/全屏/操作/存档；右：语言
+    void DrawSettingsBody(bool inPause) {
         Profile p = this.prof;
-        double w = 600; double h = 560;
+        double x = 40; double y = inPause ? 60 : 96; double w = 600; double h = 600;
         Art.Parchment(x, y, w, h);
-        if (inPause) { G.TextC(x + w / 2, y + 40, "设置", 0xFF5A3418, 30, true); } else { G.TextC(x + w / 2, y + 40, "音量 · 画面 · 存档", 0xFF8A5A30, 18, true); }
-        double lx = x + 50; double lw = w - 100;
-        double mv = this.Slider(lx, y + 96, lw, "音乐音量", p.musicVol);
+        GmApp.TC(x + w / 2, y + 34, inPause ? Tr.T("menu.settings", "设置") : Tr.T("set.sub", "音量 · 画面 · 存档"), 0xFF5A3418, inPause ? 28 : 18, true, w - 60);
+        double lx = x + 40; double lw = w - 80;
+        double mv = this.Slider(lx, y + 84, lw, Tr.T("set.music", "音乐音量"), p.musicVol);
         if (Math.Abs(mv - p.musicVol) > 0.001) { p.musicVol = mv; Au.SetMusicVol(mv); }
-        double sv = this.Slider(lx, y + 146, lw, "音效音量", p.sfxVol);
+        double sv = this.Slider(lx, y + 130, lw, Tr.T("set.sfx", "音效音量"), p.sfxVol);
         if (Math.Abs(sv - p.sfxVol) > 0.001) { p.sfxVol = sv; Au.sfxVol = sv; }
-        bool aim = this.Toggle(lx, y + 198, lw, "摆动瞄准线", p.aimLine);
+        bool aim = this.Toggle(lx, y + 176, lw, Tr.T("set.aim", "摆动瞄准线"), p.aimLine);
         if (aim != p.aimLine) { p.aimLine = aim; this.Save(); }
-        bool sh = this.Toggle(lx, y + 244, lw, "屏幕震动", p.shake);
+        bool sh = this.Toggle(lx, y + 218, lw, Tr.T("set.shake", "屏幕震动"), p.shake);
         if (sh != p.shake) { p.shake = sh; this.Save(); }
-        G.Line(lx, y + 276, lx + lw, y + 276, 0x308A5A30, 1);
-        G.TextL(lx, y + 300, "操作", 0xFF4A2A12, 18, true);
-        string[] ops = new string[] { "空格 / ↓ / 左键：放钩", "↑ / X / 右键：引爆炸药", "回车：达标后提前收工", "P / Esc：暂停 · M：静音" };
-        for (int i = 0; i < 4; i = i + 1) { G.TextL(lx + (i % 2) * 260, y + 330 + (i / 2) * 26, ops[i], 0xFF6A4A2A, 14, false); }
-        G.TextL(lx, y + 392, "全屏：当前宿主不支持，可拖动窗口边缘缩放", 0xFF8A6A4A, 13, false);
+        bool full = KitWin.IsFull();
+        bool nf = this.Toggle(lx, y + 260, lw, Tr.T("set.fullscreen", "全屏（F11）"), full);
+        if (nf != full) { KitWin.Toggle(); }
+        G.Line(lx, y + 288, lx + lw, y + 288, 0x308A5A30, 1);
+        GmApp.TL(lx, y + 310, Tr.T("set.controls", "操作"), 0xFF4A2A12, 17, true, 200);
+        string[] ops = new string[] { Tr.T("set.op.fire", "空格 / ↓ / 左键：放钩"), Tr.T("set.op.dyn", "↑ / X / 右键：引爆炸药"), Tr.T("set.op.finish", "回车：达标后提前收工"), Tr.T("set.op.pause", "P / Esc：暂停 · M：静音") };
+        for (int i = 0; i < 4; i = i + 1) { GmApp.TL(lx, y + 336 + i * 22, ops[i], 0xFF6A4A2A, 14, false, lw); }
         if (inPause) {
-            if (Ui.Button(x + w / 2 - 110, y + h - 74, 220, 50, "返回", 0xFFD08A1E, true, 19)) { Au.Click(); this.pauseSettings = false; this.Save(); }
+            if (this.Btn(x + w / 2 - 120, y + h - 74, 240, 50, Tr.T("ui.return", "返回"), 0xFFD08A1E, true, 19)) { Au.Click(); this.pauseSettings = false; this.Save(); }
         } else {
-            if (Ui.Button(lx, y + 420, 220, 46, "重看新手教学", 0xFF4A6A8A, true, 16)) { Au.Click(); p.tutorialDone = false; this.Save(); this.Toast("下次进入第 1 关时会重新教学"); }
-            string rl = this.resetStep == 0 ? "重置存档" : (this.resetStep == 1 ? "确定清空全部进度?" : "再点一次彻底清空");
-            if (Ui.Button(lx + lw - 260, y + 420, 260, 46, rl, this.resetStep == 0 ? 0xFF8A3A2A : 0xFFC0301E, true, 16)) {
+            if (this.Btn(lx, y + 432, 240, 46, Tr.T("set.tutorial", "重看新手教学"), 0xFF4A6A8A, true, 16)) { Au.Click(); p.tutorialDone = false; this.Save(); this.Toast(Tr.T("toast.tutReplay", "下次进入第 1 关时会重新教学")); }
+            string rl = this.resetStep == 0 ? Tr.T("set.reset", "重置存档") : (this.resetStep == 1 ? Tr.T("set.reset1", "确定清空全部进度?") : Tr.T("set.reset2", "再点一次彻底清空"));
+            if (this.Btn(lx + lw - 270, y + 432, 270, 46, rl, this.resetStep == 0 ? 0xFF8A3A2A : 0xFFC0301E, true, 16)) {
                 Au.Click();
                 this.resetStep = this.resetStep + 1;
                 if (this.resetStep >= 3) {
                     p.Reset(); this.resetStep = 0; this.dispCoins = 0;
                     Au.sfxVol = p.sfxVol; Au.SetMusicVol(p.musicVol);
-                    this.Toast("存档已清空");
+                    this.Toast(Tr.T("toast.resetDone", "存档已清空"));
                 }
             }
-            if (this.resetStep > 0) { G.TextR(lx + lw, y + 484, "金币、星级、升级、成就都会清零，无法恢复", 0xFFA0301E, 13, true); }
-            if (Ui.Button(x + w / 2 - 110, y + h - 60, 220, 46, "保存并返回", 0xFFD08A1E, true, 18)) { Au.Click(); this.Save(); this.Go(SMenu); this.MenuScene(); }
+            if (this.resetStep > 0) { GmApp.Para(lx, y + 490, lw, 36, Tr.T("set.resetWarn", "金币、星级、升级、成就都会清零，无法恢复"), 0xFFA0301E, 13); }
+            if (this.Btn(x + w / 2 - 120, y + h - 66, 240, 46, Tr.T("set.saveBack", "保存并返回"), 0xFFD08A1E, true, 18)) { Au.Click(); this.Save(); this.Go(SMenu); this.MenuScene(); }
         }
+        // 语言
+        double rx = 660; double rw = 580;
+        Art.Parchment(rx, y, rw, h);
+        GmApp.TC(rx + rw / 2, y + 34, Tr.T("set.language", "语言 · Language"), 0xFF5A3418, 22, true, rw - 60);
+        if (Tr.Picker(rx + 30, y + 70, rw - 60, 300)) { this.OnLangChanged(); }
+        GmApp.Para(rx + 40, y + 400, rw - 80, 120, Tr.T("set.langNote", "切换后立即生效。游戏内所有文字、关卡名和成就都会换成所选语言。"), 0xFF6A4A2A, 14);
     }
 }

@@ -48,8 +48,27 @@
 
 ## 设置与存档
 
-- 设置：音乐和音效音量滑条、瞄准线开关、震屏开关、操作说明、重看教学、重置存档（需要连点三次确认）。宿主没有全屏 API，窗口可以拖动缩放。
+- 设置：音乐和音效音量滑条、瞄准线开关、震屏开关、全屏开关（也可按 F11）、操作说明、重看教学、重置存档（需要连点三次确认），右侧是语言选择网格。
 - 存档文件是 `~/.zan-goldclaw/profile.txt`，包含金币、每关星级与最佳、升级、皮肤、成就与统计、设置、无尽进度、每日记录。每次结算、购买、升级、换皮肤、改设置都会立即落盘，异常退出最多丢掉当前这一关。巡演用单独的 `profile-tour.txt`，开始时清空，不会碰玩家存档。
+
+## 语言
+
+支持 16 种语言：简体中文（源语言）、繁體中文、English、日本語、한국어、Русский、Español、Português (BR)、Deutsch、Français、Italiano、Polski、Türkçe、Tiếng Việt、ไทย、Bahasa Indonesia。
+
+- 首次启动先显示语言选择页，预选系统语言。之后可在设置页右侧随时切换，立即生效。选择保存在 `~/.zan-goldclaw/lang.txt`。
+- 所有面向玩家的文字都走 `Tr.T` / `Tr.F`（`common/kit/Tr.zan`），共 351 个键。关卡名、新机制提示、成就名/描述、皮肤、升级、补给、矿层名都用字面量键注册（`Levels.Name/Tip`、`Profile.AchName/AchDesc`、`Profile.SkinName`、`World.OfferName` 等），所以 `extract` 能扫到全部键。存档键和内部 id 不翻译。
+- 排版：按钮和标签用 `Tr.Fit` 按宽度缩字号；段落用 `Tr.Wrap` 按语言断行（拉丁语系按词，中日韩泰按字），放不下时再逐级缩字号。只适合两个汉字的印章换成了自适应宽度的徽章和文字戳。
+- 译文在 `lang/<code>.json`，专有名词统一表在 `lang/GLOSSARY.md`，翻译须知（长度预算、术语语义）在 `lang/TRANSLATOR-BRIEF.md`。
+
+```bash
+python3 ../tools/lang.py extract client/src                                  # 改了文字后重新生成 lang/zh-Hans.json
+python3 ../tools/lang.py check client/src                                    # 16 种语言：缺失 / 多余 / 占位符，必须全 0
+python3 ../common/platform/tools/loc.py check lang --base zh-Hans --langs all  # 残留汉字、空串、长度比
+```
+
+`build.sh` 在 zanc 之前自动跑 `lang.py gen`，生成 `client/src/LangData.zan`。环境变量 `KIT_LANG=<code>` 可以强制语言（不写存档），缺失的键会打印 `[lang] missing`。
+
+当前验收：两项检查都是 0 错误；en / ja / ru / de / th 各跑一遍完整巡演（26 张），逐张检查，没有缺失键、溢出、截断或残留中文。
 
 ## 构建与自测
 
@@ -58,11 +77,12 @@
 ./build/mac/goldminer                                                              # 运行
 KIT_MUTE=1 GM_SIM=1 ./build/mac/goldminer                                          # 数值验证（约 2 秒）：三类机器人 × 30 关 × 16 局 + 无尽 10 局 + 每日 7 天
 KIT_MUTE=1 GM_SIM=1 GM_LV=21 ./build/mac/goldminer                                 # 单关诊断：实际生成的物件数 / 配置数、场上总值、机器人收入
-KIT_OFFSCREEN=1 KIT_MUTE=1 GM_HEADLESS=1 GM_TOUR=$PWD/shots ./build/mac/goldminer  # 无窗口巡演截图（25 张，锁屏也能跑）
+KIT_MUTE=1 GM_HEADLESS=1 GM_TOUR=$PWD/shots ./build/mac/goldminer                 # 无窗口巡演截图（26 张，锁屏也能跑）
+KIT_LANG=de KIT_MUTE=1 GM_HEADLESS=1 GM_TOUR=$PWD/shots/i18n/de ./build/mac/goldminer  # 指定语言巡演（shots/i18n/ 不入库）
 python3 ../tools/mac/zpx2png.py shots/*.zpx                                        # 转 PNG
 ```
 
-`GM_HEADLESS=1` 不创建窗口，直接离屏渲染，因为锁屏时 GuiHost 会卡在等待事件。屏幕解锁时去掉它和 `KIT_OFFSCREEN` 也能走窗口巡演。
+`GM_HEADLESS=1` 不创建窗口，直接离屏渲染（锁屏时 GuiHost 会卡在等待事件）。截图一律走离屏渲染（`Kit.Snap`），不再截窗口。
 
 ## 验证数据（当前版本 `GM_SIM=1` 输出）
 
@@ -122,7 +142,7 @@ python3 ../tools/mac/zpx2png.py shots/*.zpx                                     
 ## 已知不足
 
 - 没有在解锁的屏幕上用真窗口实玩过：鼠标手感、音量滑条的拖动体验、音效混音都只经过代码检查和离屏截图。
-- 宿主不支持全屏切换。
+- 翻译由各语言译者手写、术语统一，但还没有母语玩家逐条审校；俄语/波兰语的金币价格用缩写「мон.」「mon.」回避复数变格。
 - 机器人不读符文数字以外的「意图」，比如不会故意用 TNT 炸开石头堆，所以 TNT 关的目标可能略偏松。
 - 成就/皮肤没有云同步，排行榜只有本地记录（每关最佳、无尽最深、每日最佳）。
 

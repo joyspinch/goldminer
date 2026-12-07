@@ -43,17 +43,73 @@ public class Levels {
     static List<LevelSpec> all;
 
     public static string BiomeName(int b) {
-        string[] n = new string[] { "黄土坡", "赤岩峡", "幽晶洞", "熔金渊", "冰川暗河" };
+        string[] n = new string[] { Tr.T("biome.0.name", "黄土坡"), Tr.T("biome.1.name", "赤岩峡"), Tr.T("biome.2.name", "幽晶洞"), Tr.T("biome.3.name", "熔金渊"), Tr.T("biome.4.name", "冰川暗河") };
         return n[b % 5];
     }
     public static string BiomeDesc(int b) {
         string[] n = new string[] {
-            "松软黄土，金块、石头和神秘袋，学会取舍",
-            "矿车飞驰、穿山甲出没、TNT 连环炸",
-            "紫晶与磁晶石，符文石要按顺序抓",
-            "熔岩喷口会烧断绳子，沼气一点就炸",
-            "冰封金块要敲两下，灯笼鱼在暗河里游" };
+            Tr.T("biome.0.desc", "松软黄土，金块、石头和神秘袋，学会取舍"),
+            Tr.T("biome.1.desc", "矿车飞驰、穿山甲出没、TNT 连环炸"),
+            Tr.T("biome.2.desc", "紫晶与磁晶石，符文石要按顺序抓"),
+            Tr.T("biome.3.desc", "熔岩喷口会烧断绳子，沼气一点就炸"),
+            Tr.T("biome.4.desc", "冰封金块要敲两下，灯笼鱼在暗河里游") };
         return n[b % 5];
+    }
+
+    // 关卡名 / 新机制提示（字面量键，供 tools/lang.py 扫描）
+    public static string Name(int i) {
+        if (i <= 0) { return Tr.T("mode.daily", "每日矿井"); }
+        string[] n = new string[] { "",
+            Tr.T("lv.1.name", "第一铲"),
+            Tr.T("lv.2.name", "金沙滩"),
+            Tr.T("lv.3.name", "神秘布袋"),
+            Tr.T("lv.4.name", "大块头"),
+            Tr.T("lv.5.name", "火药桶"),
+            Tr.T("lv.6.name", "黄土宝库"),
+            Tr.T("lv.7.name", "矿车轨道"),
+            Tr.T("lv.8.name", "穿山甲"),
+            Tr.T("lv.9.name", "连环爆"),
+            Tr.T("lv.10.name", "峡谷急行"),
+            Tr.T("lv.11.name", "赤金"),
+            Tr.T("lv.12.name", "红岩宝库"),
+            Tr.T("lv.13.name", "紫晶簇"),
+            Tr.T("lv.14.name", "磁晶石"),
+            Tr.T("lv.15.name", "符文一二三"),
+            Tr.T("lv.16.name", "晶洞迷宫"),
+            Tr.T("lv.17.name", "符文与磁"),
+            Tr.T("lv.18.name", "幽晶宝库"),
+            Tr.T("lv.19.name", "火山口"),
+            Tr.T("lv.20.name", "沼气泡"),
+            Tr.T("lv.21.name", "熔岩矿车"),
+            Tr.T("lv.22.name", "炼狱穿山甲"),
+            Tr.T("lv.23.name", "符文熔炉"),
+            Tr.T("lv.24.name", "熔金宝库"),
+            Tr.T("lv.25.name", "冰封金"),
+            Tr.T("lv.26.name", "灯笼鱼"),
+            Tr.T("lv.27.name", "冰河磁流"),
+            Tr.T("lv.28.name", "冰下符文"),
+            Tr.T("lv.29.name", "极寒宝库"),
+            Tr.T("lv.30.name", "金脉之心") };
+        return n[i];
+    }
+    public static string Tip(int i) {
+        if (i == 2) { return Tr.T("lv.2.tip", "大石头又重又不值钱：别为它浪费时间"); }
+        if (i == 3) { return Tr.T("lv.3.tip", "神秘袋：可能是钱、炸药、大力水，也可能是沙子"); }
+        if (i == 4) { return Tr.T("lv.4.tip", "大金块值钱但拉得慢，算好剩余时间"); }
+        if (i == 5) { return Tr.T("lv.5.tip", "TNT 一碰就炸，连周围的宝贝一起炸飞"); }
+        if (i == 6) { return Tr.T("lv.6.tip", "宝库关：好东西多，石头也多"); }
+        if (i == 7) { return Tr.T("lv.7.tip", "满载矿车在轨道上来回跑，要算提前量"); }
+        if (i == 8) { return Tr.T("lv.8.tip", "穿山甲到处溜达；抱着宝石的那只最值钱"); }
+        if (i == 9) { return Tr.T("lv.9.tip", "TNT 会连锁引爆：可以用它清掉一片石头"); }
+        if (i == 13) { return Tr.T("lv.13.tip", "紫晶簇轻巧又值钱"); }
+        if (i == 14) { return Tr.T("lv.14.tip", "抓回磁晶石后 12 秒内，钩爪路过的小矿都会被吸住"); }
+        if (i == 15) { return Tr.T("lv.15.tip", "符文石按 1→2→3 的顺序抓，全对有共鸣大奖；抓错就碎"); }
+        if (i == 19) { return Tr.T("lv.19.tip", "熔岩喷口冒烟后会喷发：喷发时绳子经过就会被烧断"); }
+        if (i == 20) { return Tr.T("lv.20.tip", "沼气泡爆炸范围比 TNT 更大，还会连锁"); }
+        if (i == 25) { return Tr.T("lv.25.tip", "冰封金块：第一下只能敲碎冰壳，第二下才抓得走"); }
+        if (i == 26) { return Tr.T("lv.26.tip", "灯笼鱼在暗河里上下游动，又轻又值钱"); }
+        if (i == 30) { return Tr.T("lv.30.tip", "金脉之心重得惊人：升级绞盘、带上大力水再来"); }
+        return "";
     }
 
     public static LevelSpec Get(int idx) {
@@ -66,40 +122,40 @@ public class Levels {
     static void Build() {
         Levels.all = new List<LevelSpec>();
         // ---- 黄土坡 ----
-        A(LevelSpec.Of(1, "第一铲", 0, "gs6 gm3 gl1 rs2 bo1", 0, null));
-        A(LevelSpec.Of(2, "金沙滩", 0, "gs7 gm3 gl1 rs3 rl1 bo1", 0, "大石头又重又不值钱：别为它浪费时间"));
-        A(LevelSpec.Of(3, "神秘布袋", 0, "gs5 gm3 gl1 rs3 rl1 bo1 bg3", 0, "神秘袋：可能是钱、炸药、大力水，也可能是沙子"));
-        A(LevelSpec.Of(4, "大块头", 0, "gs3 gm2 gl3 rs3 rl2 bg1", 0, "大金块值钱但拉得慢，算好剩余时间"));
-        A(LevelSpec.Of(5, "火药桶", 0, "gs5 gm3 gl1 dm1 rs3 rl1 bg1 tn2", 0, "TNT 一碰就炸，连周围的宝贝一起炸飞"));
-        A(LevelSpec.Of(6, "黄土宝库", 0, "gs6 gm4 gl2 dm2 rs4 rl2 bg2 tn2 bo1", 0, "宝库关：好东西多，石头也多"));
+        A(LevelSpec.Of(1, "lv.1", 0, "gs6 gm3 gl1 rs2 bo1", 0, null));
+        A(LevelSpec.Of(2, "lv.2", 0, "gs7 gm3 gl1 rs3 rl1 bo1", 0, "lv.2.tip"));
+        A(LevelSpec.Of(3, "lv.3", 0, "gs5 gm3 gl1 rs3 rl1 bo1 bg3", 0, "lv.3.tip"));
+        A(LevelSpec.Of(4, "lv.4", 0, "gs3 gm2 gl3 rs3 rl2 bg1", 0, "lv.4.tip"));
+        A(LevelSpec.Of(5, "lv.5", 0, "gs5 gm3 gl1 dm1 rs3 rl1 bg1 tn2", 0, "lv.5.tip"));
+        A(LevelSpec.Of(6, "lv.6", 0, "gs6 gm4 gl2 dm2 rs4 rl2 bg2 tn2 bo1", 0, "lv.6.tip"));
         // ---- 赤岩峡 ----
-        A(LevelSpec.Of(7, "矿车轨道", 1, "gs4 gm3 gl1 rs4 rl2 bg1 ca2", 0, "满载矿车在轨道上来回跑，要算提前量"));
-        A(LevelSpec.Of(8, "穿山甲", 1, "gs4 gm3 gl1 dm1 rs3 rl2 bg1 pg4", 0, "穿山甲到处溜达；抱着宝石的那只最值钱"));
-        A(LevelSpec.Of(9, "连环爆", 1, "gs4 gm3 gl2 dm1 rs4 rl2 tn6 bg1", 0, "TNT 会连锁引爆：可以用它清掉一片石头"));
-        A(LevelSpec.Of(10, "峡谷急行", 1, "gs5 gm3 gl1 dm1 rs3 rl3 ca3 pg2 bg1", 0, null));
-        A(LevelSpec.Of(11, "赤金", 1, "gs3 gm4 gl2 dm2 rs5 rl3 tn3 pg2 bg1", 0, null));
-        A(LevelSpec.Of(12, "红岩宝库", 1, "gs5 gm4 gl2 dm2 rs4 rl3 tn4 ca2 pg3 bg2", 0, null));
+        A(LevelSpec.Of(7, "lv.7", 1, "gs4 gm3 gl1 rs4 rl2 bg1 ca2", 0, "lv.7.tip"));
+        A(LevelSpec.Of(8, "lv.8", 1, "gs4 gm3 gl1 dm1 rs3 rl2 bg1 pg4", 0, "lv.8.tip"));
+        A(LevelSpec.Of(9, "lv.9", 1, "gs4 gm3 gl2 dm1 rs4 rl2 tn6 bg1", 0, "lv.9.tip"));
+        A(LevelSpec.Of(10, "lv.10", 1, "gs5 gm3 gl1 dm1 rs3 rl3 ca3 pg2 bg1", 0, null));
+        A(LevelSpec.Of(11, "lv.11", 1, "gs3 gm4 gl2 dm2 rs5 rl3 tn3 pg2 bg1", 0, null));
+        A(LevelSpec.Of(12, "lv.12", 1, "gs5 gm4 gl2 dm2 rs4 rl3 tn4 ca2 pg3 bg2", 0, null));
         // ---- 幽晶洞 ----
-        A(LevelSpec.Of(13, "紫晶簇", 2, "gs4 gm3 gl1 dm1 cr5 rs4 rl2 bg1", 0, "紫晶簇轻巧又值钱"));
-        A(LevelSpec.Of(14, "磁晶石", 2, "gs9 gm4 gl1 dm1 cr2 rs3 rl2 mg2", 0, "抓回磁晶石后 12 秒内，钩爪路过的小矿都会被吸住"));
-        A(LevelSpec.Of(15, "符文一二三", 2, "gs4 gm3 gl1 cr2 rs3 rl2 ru3 bg1", 0, "符文石按 1→2→3 的顺序抓，全对有共鸣大奖；抓错就碎"));
-        A(LevelSpec.Of(16, "晶洞迷宫", 2, "gs5 gm3 gl1 dm2 cr4 rs7 rl3 mg1 tn2 bg1", 0, null));
-        A(LevelSpec.Of(17, "符文与磁", 2, "gs7 gm3 gl1 dm1 cr3 rs4 rl2 ru3 mg2 pg2", 0, null));
-        A(LevelSpec.Of(18, "幽晶宝库", 2, "gs6 gm4 gl2 dm2 cr4 rs4 rl3 ru4 mg2 tn3 bg2", 0, null));
+        A(LevelSpec.Of(13, "lv.13", 2, "gs4 gm3 gl1 dm1 cr5 rs4 rl2 bg1", 0, "lv.13.tip"));
+        A(LevelSpec.Of(14, "lv.14", 2, "gs9 gm4 gl1 dm1 cr2 rs3 rl2 mg2", 0, "lv.14.tip"));
+        A(LevelSpec.Of(15, "lv.15", 2, "gs4 gm3 gl1 cr2 rs3 rl2 ru3 bg1", 0, "lv.15.tip"));
+        A(LevelSpec.Of(16, "lv.16", 2, "gs5 gm3 gl1 dm2 cr4 rs7 rl3 mg1 tn2 bg1", 0, null));
+        A(LevelSpec.Of(17, "lv.17", 2, "gs7 gm3 gl1 dm1 cr3 rs4 rl2 ru3 mg2 pg2", 0, null));
+        A(LevelSpec.Of(18, "lv.18", 2, "gs6 gm4 gl2 dm2 cr4 rs4 rl3 ru4 mg2 tn3 bg2", 0, null));
         // ---- 熔金渊 ----
-        A(LevelSpec.Of(19, "火山口", 3, "gs5 gm3 gl2 dm1 rs4 rl2 bg1", 1, "熔岩喷口冒烟后会喷发：喷发时绳子经过就会被烧断"));
-        A(LevelSpec.Of(20, "沼气泡", 3, "gs4 gm3 gl2 dm2 rs4 rl2 ga4 bg1", 1, "沼气泡爆炸范围比 TNT 更大，还会连锁"));
-        A(LevelSpec.Of(21, "熔岩矿车", 3, "gs4 gm3 gl2 dm2 rs4 rl3 ca2 tn2", 2, null));
-        A(LevelSpec.Of(22, "炼狱穿山甲", 3, "gs4 gm3 gl2 dm2 rs4 rl2 pg4 ga3", 2, null));
-        A(LevelSpec.Of(23, "符文熔炉", 3, "gs4 gm3 gl2 dm2 cr2 rs4 rl3 ru3 ga2", 2, null));
-        A(LevelSpec.Of(24, "熔金宝库", 3, "gs5 gm4 gl3 dm3 rs5 rl3 tn3 ga3 ca2 bg2", 3, null));
+        A(LevelSpec.Of(19, "lv.19", 3, "gs5 gm3 gl2 dm1 rs4 rl2 bg1", 1, "lv.19.tip"));
+        A(LevelSpec.Of(20, "lv.20", 3, "gs4 gm3 gl2 dm2 rs4 rl2 ga4 bg1", 1, "lv.20.tip"));
+        A(LevelSpec.Of(21, "lv.21", 3, "gs4 gm3 gl2 dm2 rs4 rl3 ca2 tn2", 2, null));
+        A(LevelSpec.Of(22, "lv.22", 3, "gs4 gm3 gl2 dm2 rs4 rl2 pg4 ga3", 2, null));
+        A(LevelSpec.Of(23, "lv.23", 3, "gs4 gm3 gl2 dm2 cr2 rs4 rl3 ru3 ga2", 2, null));
+        A(LevelSpec.Of(24, "lv.24", 3, "gs5 gm4 gl3 dm3 rs5 rl3 tn3 ga3 ca2 bg2", 3, null));
         // ---- 冰川暗河 ----
-        A(LevelSpec.Of(25, "冰封金", 4, "gs4 gm3 gl1 dm1 rs4 rl2 ic5 bg1", 0, "冰封金块：第一下只能敲碎冰壳，第二下才抓得走"));
-        A(LevelSpec.Of(26, "灯笼鱼", 4, "gs4 gm3 gl1 dm1 rs3 rl2 fi5 ic2", 0, "灯笼鱼在暗河里上下游动，又轻又值钱"));
-        A(LevelSpec.Of(27, "冰河磁流", 4, "gs8 gm3 gl1 dm2 rs4 rl2 ic3 fi3 mg2", 0, null));
-        A(LevelSpec.Of(28, "冰下符文", 4, "gs4 gm3 gl1 dm2 rs4 rl3 ic3 ru3 fi2 tn2", 0, null));
-        A(LevelSpec.Of(29, "极寒宝库", 4, "gs5 gm4 gl2 dm3 rs5 rl3 ic4 fi3 ga2 pg2 bg2", 1, null));
-        A(LevelSpec.Of(30, "金脉之心", 4, "gs4 gm3 dm2 rs4 rl3 ic2 fi2 tn3 he1", 1, "金脉之心重得惊人：升级绞盘、带上大力水再来"));
+        A(LevelSpec.Of(25, "lv.25", 4, "gs4 gm3 gl1 dm1 rs4 rl2 ic5 bg1", 0, "lv.25.tip"));
+        A(LevelSpec.Of(26, "lv.26", 4, "gs4 gm3 gl1 dm1 rs3 rl2 fi5 ic2", 0, "lv.26.tip"));
+        A(LevelSpec.Of(27, "lv.27", 4, "gs8 gm3 gl1 dm2 rs4 rl2 ic3 fi3 mg2", 0, null));
+        A(LevelSpec.Of(28, "lv.28", 4, "gs4 gm3 gl1 dm2 rs4 rl3 ic3 ru3 fi2 tn2", 0, null));
+        A(LevelSpec.Of(29, "lv.29", 4, "gs5 gm4 gl2 dm3 rs5 rl3 ic4 fi3 ga2 pg2 bg2", 1, null));
+        A(LevelSpec.Of(30, "lv.30", 4, "gs4 gm3 dm2 rs4 rl3 ic2 fi2 tn3 he1", 1, "lv.30.tip"));
     }
 
     // 每日矿井：按日期种子混合各矿层机制
@@ -108,7 +164,7 @@ public class Levels {
         LevelSpec s = new LevelSpec();
         s.index = 0; s.seed = day * 31 + 12345;
         s.biome = r.Range(5);
-        s.name = "每日矿井";
+        s.name = "daily";
         Levels.Mix(s, r, 8 + r.Range(10));
         s.targetFrac = 0.58;
         return s;
@@ -120,7 +176,7 @@ public class Levels {
         LevelSpec s = new LevelSpec();
         s.index = 0; s.seed = depth * 104723 + 7;
         s.biome = ((depth - 1) / 3) % 5;
-        s.name = "深挖 " + Convert.ToString(depth * 10) + " 米";
+        s.name = "endless";
         Levels.Mix(s, r, depth);
         if (depth % 6 == 0) { s.counts[World.KHeart] = 1; }
         return s;

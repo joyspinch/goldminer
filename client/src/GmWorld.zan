@@ -336,7 +336,7 @@ public class World {
             this.fx.Burst(x, y, 24, 0xFF6B5A4A, 260, 7);
             this.fx.Shake(10);
             this.fx.Flash(0xFFFFE0A0, 0.6);
-            this.fx.Text(x, y - 30, "炸碎!", 0xFFFFB060, 26);
+            this.fx.Text(x, y - 30, Tr.T("fx.blasted", "炸碎!"), 0xFFFFB060, 26);
             Au.Boom();
         }
         this.held = null;
@@ -456,7 +456,7 @@ public class World {
                     this.stBurn = this.stBurn + 1;
                     if (!this.silent) {
                         this.fx.Burst(px, py, 30, 0xFFFF7A2A, 300, 5);
-                        this.fx.Text(px, py - 30, "绳子烧断了!", 0xFFFF8A4A, 24);
+                        this.fx.Text(px, py - 30, Tr.T("fx.ropeBurnt", "绳子烧断了!"), 0xFFFF8A4A, 24);
                         this.fx.Shake(6);
                         Au.Clank();
                     }
@@ -464,7 +464,7 @@ public class World {
                     this.extras.Clear();
                     this.hook = HBack;
                     this.streak = 0;
-                    this.failHint = "熔岩喷口冒烟就快喷了，等它喷完再放钩";
+                    this.failHint = Tr.T("hint.lava", "熔岩喷口冒烟就快喷了，等它喷完再放钩");
                     return;
                 }
             }
@@ -508,7 +508,7 @@ public class World {
             it.hp = 0;
             if (!this.silent) {
                 this.fx.Burst(it.x, it.y, 22, 0xFFCDEBFF, 260, 4);
-                this.fx.Text(it.x, it.y - it.r - 10, "冰壳碎了", 0xFFCDEBFF, 20);
+                this.fx.Text(it.x, it.y - it.r - 10, Tr.T("fx.iceCracked", "冰壳碎了"), 0xFFCDEBFF, 20);
                 this.fx.Shake(3);
                 Au.Clank();
             }
@@ -552,7 +552,7 @@ public class World {
             else if (!this.silent) { this.fx.Burst(o.x, o.y, 10, 0xFF6A5A4A, 200, 5); }
         }
         if (depth == 0) {
-            if (!this.silent) { this.fx.Text(x, y - 20, "轰!", gas ? 0xFFC8A0FF : 0xFFFF8A3A, 34); }
+            if (!this.silent) { this.fx.Text(x, y - 20, Tr.T("fx.boom", "轰!"), gas ? 0xFFC8A0FF : 0xFFFF8A3A, 34); }
             this.streak = 0;
         }
     }
@@ -570,28 +570,28 @@ public class World {
         if (kind == KBag) {
             int roll = it.content;
             if (this.luck) { roll = roll / 2 + 50; }
-            if (roll < 12) { val = 5 + roll; label = "一袋沙子"; col = 0xFFC8B8A0; }
-            else if (roll < 30) { this.dynamite = Math.Min(5, this.dynamite + 1); val = 0; label = "炸药 +1"; col = 0xFFFF9A5A; }
-            else if (roll < 42) { this.strength = true; val = 0; label = "大力水!收线加速"; col = 0xFF7AE0FF; }
-            else { val = ((80 + (roll - 42) * (this.luck ? 13 : 9)) / 10) * 10; label = "钱袋"; }
+            if (roll < 12) { val = 5 + roll; label = Tr.T("bag.sand", "一袋沙子"); col = 0xFFC8B8A0; }
+            else if (roll < 30) { this.dynamite = Math.Min(5, this.dynamite + 1); val = 0; label = Tr.T("bag.dynamite", "炸药 +1"); col = 0xFFFF9A5A; }
+            else if (roll < 42) { this.strength = true; val = 0; label = Tr.T("bag.strength", "大力水!收线加速"); col = 0xFF7AE0FF; }
+            else { val = ((80 + (roll - 42) * (this.luck ? 13 : 9)) / 10) * 10; label = Tr.T("bag.money", "钱袋"); }
             if (!this.silent) { Au.Bag(); }
         }
         if (kind == KDiamond) { this.stDiamond = this.stDiamond + 1; if (this.polish) { val = val * 3 / 2; } }
         if ((kind == KRockS || kind == KRockL) && this.rockBook) { val = val * 4; }
-        if (kind == KPangolin && it.carry) { this.stPangGem = this.stPangGem + 1; label = "宝石穿山甲"; }
+        if (kind == KPangolin && it.carry) { this.stPangGem = this.stPangGem + 1; label = Tr.T("label.gemPangolin", "宝石穿山甲"); }
         if (kind == KIce) { this.stIce = this.stIce + 1; }
-        if (kind == KHeart) { this.stHeart = true; label = "金脉之心!"; col = 0xFFFFB040; }
-        if (kind == KMagnet) { this.magnetT = 12; label = "磁力 12 秒"; col = 0xFF9AC8FF; }
+        if (kind == KHeart) { this.stHeart = true; label = Tr.T("label.heart", "金脉之心!"); col = 0xFFFFB040; }
+        if (kind == KMagnet) { this.magnetT = 12; label = Tr.T("label.magnet", "磁力 12 秒"); col = 0xFF9AC8FF; }
         if (kind == KRune) {
             if (!this.runeBroken && it.seq == this.runeNext) {
                 val = 150 * it.seq;
                 this.runeNext = this.runeNext + 1;
-                label = "符文 " + Convert.ToString(it.seq);
+                label = Tr.F("label.rune", "符文 {0}", Convert.ToString(it.seq));
                 col = 0xFF9AF0E0;
-                if (this.runeNext > this.runeCount) { val = val + 800; label = "符文共鸣!"; this.stRuneSet = true; }
+                if (this.runeNext > this.runeCount) { val = val + 800; label = Tr.T("label.runeSet", "符文共鸣!"); this.stRuneSet = true; }
             } else {
-                this.runeBroken = true; val = 10; label = "顺序错了，符文碎裂"; col = 0xFFC8B8A0;
-                this.failHint = "符文石要按石头上的数字 1→2→3 抓";
+                this.runeBroken = true; val = 10; label = Tr.T("label.runeBroken", "顺序错了，符文碎裂"); col = 0xFFC8B8A0;
+                this.failHint = Tr.T("hint.rune", "符文石要按石头上的数字 1→2→3 抓");
             }
         }
         if (kind == KRockS || kind == KRockL || kind == KBone) { this.stJunk = this.stJunk + 1; }
@@ -619,7 +619,7 @@ public class World {
         }
         int multi = this.extras.Count + (it != null ? 1 : 0);
         if (multi > this.stMagnetMulti) { this.stMagnetMulti = multi; }
-        if (this.extras.Count > 0) { label = "磁吸 ×" + Convert.ToString(multi); col = 0xFF9AC8FF; }
+        if (this.extras.Count > 0) { label = Tr.F("label.magnetMulti", "磁吸 ×{0}", Convert.ToString(multi)); col = 0xFF9AC8FF; }
         this.extras.Clear();
         if (anyValuable && !anyJunk) {
             this.streak = this.streak + 1;
@@ -634,7 +634,7 @@ public class World {
             if (!this.silent) {
                 string t = "+$" + Convert.ToString(total);
                 if (label != "") { t = label + " " + t; }
-                if (this.streak >= 3 && anyValuable) { t = t + "  连抓×" + Convert.ToString(this.streak); }
+                if (this.streak >= 3 && anyValuable) { t = t + "  " + Tr.F("label.streak", "连抓×{0}", Convert.ToString(this.streak)); }
                 this.fx.Text(cx, cy, t, col, 26);
                 if (it != null && (it.kind == KDiamond || it.kind == KCrystal || it.kind == KRune)) { Au.Gem(); } else if (anyValuable) { Au.Gold(); } else { Au.Rock(); }
                 Au.Cash();
@@ -720,17 +720,17 @@ public class World {
 
     // ---------------- 商店 ----------------
     public static string OfferName(int k) {
-        string[] n = new string[] { "炸药", "大力水", "四叶草", "宝石抛光膏", "岩石图鉴", "怀表" };
+        string[] n = new string[] { Tr.T("offer.0.name", "炸药"), Tr.T("offer.1.name", "大力水"), Tr.T("offer.2.name", "四叶草"), Tr.T("offer.3.name", "宝石抛光膏"), Tr.T("offer.4.name", "岩石图鉴"), Tr.T("offer.5.name", "怀表") };
         return n[k];
     }
     public static string OfferDesc(int k) {
         string[] n = new string[] {
-            "收线时按 ↑ 炸掉钩上的东西，空钩立刻收回",
-            "本关收线速度 ×1.65，重物也拉得动",
-            "本关神秘袋只开好东西，钱袋更鼓",
-            "本关钻石价值 ×1.5",
-            "本关石头价值 ×4，石头也是钱",
-            "本关多 15 秒" };
+            Tr.T("offer.0.desc", "收线时按 ↑ 炸掉钩上的东西，空钩立刻收回"),
+            Tr.T("offer.1.desc", "本关收线速度 ×1.65，重物也拉得动"),
+            Tr.T("offer.2.desc", "本关神秘袋只开好东西，钱袋更鼓"),
+            Tr.T("offer.3.desc", "本关钻石价值 ×1.5"),
+            Tr.T("offer.4.desc", "本关石头价值 ×4，石头也是钱"),
+            Tr.T("offer.5.desc", "本关多 15 秒") };
         return n[k];
     }
     // 无尽模式局内商店（花局内金钱）

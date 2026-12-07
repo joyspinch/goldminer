@@ -59,27 +59,27 @@ public class Theme {
         int t = biome % 5;
         Theme th = new Theme();
         if (t == 0) {
-            th.name = "黄土坡";
+            th.name = Tr.T("biome.0.name", "黄土坡");
             th.skyTop = 0xFF5FA8E0; th.skyBot = 0xFFF5D9A0; th.sun = 0xFFFFE9A8;
             th.hill1 = 0xFF8DB36A; th.hill2 = 0xFF6E9A54;
             th.soilTop = 0xFF9A6A3C; th.soilBot = 0xFF4A2C18; th.band = 0x22000000; th.speck = 0xFF6E4A2A; th.grass = 0xFF6FAE48;
         } else if (t == 1) {
-            th.name = "赤岩峡";
+            th.name = Tr.T("biome.1.name", "赤岩峡");
             th.skyTop = 0xFFE07A4A; th.skyBot = 0xFFFFD08A; th.sun = 0xFFFFF0B0;
             th.hill1 = 0xFFB0603A; th.hill2 = 0xFF8C4A2C;
             th.soilTop = 0xFFA4502E; th.soilBot = 0xFF3E1A12; th.band = 0x26000000; th.speck = 0xFF7A3A22; th.grass = 0xFFB89A4A;
         } else if (t == 2) {
-            th.name = "幽晶洞";
+            th.name = Tr.T("biome.2.name", "幽晶洞");
             th.skyTop = 0xFF2A2F5E; th.skyBot = 0xFF7A6AA8; th.sun = 0xFFE8E4FF;
             th.hill1 = 0xFF3E4A78; th.hill2 = 0xFF2C3560;
             th.soilTop = 0xFF4E4A6E; th.soilBot = 0xFF1A1628; th.band = 0x2A000000; th.speck = 0xFF6A5E9A; th.grass = 0xFF5A8A8A;
         } else if (t == 4) {
-            th.name = "冰川暗河";
+            th.name = Tr.T("biome.4.name", "冰川暗河");
             th.skyTop = 0xFF6A9AC8; th.skyBot = 0xFFDCEEF8; th.sun = 0xFFFFFFFF;
             th.hill1 = 0xFFE8F2FA; th.hill2 = 0xFFB8D0E4;
             th.soilTop = 0xFF4A6A8A; th.soilBot = 0xFF14243A; th.band = 0x28FFFFFF; th.speck = 0xFF8AB0D0; th.grass = 0xFFF4FAFF;
         } else {
-            th.name = "熔金渊";
+            th.name = Tr.T("biome.3.name", "熔金渊");
             th.skyTop = 0xFF2A1410; th.skyBot = 0xFFB0482A; th.sun = 0xFFFFB060;
             th.hill1 = 0xFF4A2420; th.hill2 = 0xFF34181A;
             th.soilTop = 0xFF5A3026; th.soilBot = 0xFF1A0A08; th.band = 0x30000000; th.speck = 0xFFA0402A; th.grass = 0xFF6A4A30;
@@ -640,7 +640,7 @@ public class Art {
             G.Rect(cx - 6, cy - 20, 12, 16, 0xFF3AA0D0);
             G.RRect(cx - 8, cy - 26, 16, 7, 2, 0xFF8A5A30);
             G.Circle(cx - 5, cy + 4, 4, 0xA0FFFFFF);
-            G.TextC(cx, cy + 9, "力", 0xFFFFFFFF, 14, true);
+            G.TextC(cx, cy + 9, Tr.T("icon.strength", "力"), 0xFFFFFFFF, Tr.Fit(Tr.T("icon.strength", "力"), 22, 14, 8), true);
         } else if (k == 2) {
             for (int i = 0; i < 4; i = i + 1) {
                 double a = i * Math.PI / 2 + Math.PI / 4;

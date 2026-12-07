@@ -6,8 +6,8 @@ using Kit;
 
 public partial class GmApp : IGuiHostLoop {
     const int SMenu = 0; const int SMap = 1; const int SPrep = 2; const int SPlay = 3; const int SShop = 4;
-    const int SWork = 5; const int SWard = 6; const int SAch = 7; const int SSet = 8;
-    const string Version = "v3.0";
+    const int SWork = 5; const int SWard = 6; const int SAch = 7; const int SSet = 8; const int SLang = 9;
+    const string Version = "v4.0";
 
     int screen;
     int prevScreen;
@@ -55,6 +55,9 @@ public partial class GmApp : IGuiHostLoop {
         this.tour = Environment.GetEnvironmentVariable("GM_TOUR");
         bool touring = this.tour != null && this.tour != "";
         if (Environment.GetEnvironmentVariable("GM_SIM") == "1") { GmSim.Run(); if (h != null) { h.RequestStop(); } this.tourDone = true; return; }
+        LangData.Register();
+        Tr.Init("zan-goldclaw");
+        KitWin.Init(h, "zan-goldclaw");
         this.prof = new Profile(touring ? "profile-tour" : "profile");
         if (touring) { this.prof.Reset(); }
         Au.sfxVol = this.prof.sfxVol;
@@ -69,6 +72,13 @@ public partial class GmApp : IGuiHostLoop {
         this.supply = new bool[6];
         this.theme = Theme.For(0);
         this.MenuScene();
+        if (Tr.NeedsPick()) { this.screen = SLang; }
+    }
+
+    // 切换语言后：主题名等缓存文字重建
+    void OnLangChanged() {
+        if (this.world != null && this.world.spec != null) { this.theme = Theme.For(this.world.spec.biome); }
+        this.toastT = 0;
     }
 
     // 主菜单背景：第一关布局，钩爪自己摆
@@ -164,6 +174,7 @@ public partial class GmApp : IGuiHostLoop {
         if (kind == 2 && code == 0) { this.clicked = true; this.mouseDown = true; }
         if (kind == 3 && code == 0) { this.mouseDown = false; }
         if (kind == 2 && code == 1) { this.rclicked = true; }
+        if (KitWin.Key(kind, code)) { return; }
         if (kind != 4) { return; }
         if (code == 77) { this.ToggleMute(); return; }
         if (code == 27) { this.Back(h); return; }
@@ -195,7 +206,8 @@ public partial class GmApp : IGuiHostLoop {
             this.paused = !this.paused;
             return;
         }
-        if (this.screen == SMenu) { h.RequestStop(); return; }
+        if (this.screen == SMenu) { if (h != null) { h.RequestStop(); } return; }
+        if (this.screen == SLang) { return; }
         if (this.screen == SPrep) { this.Go(this.mode == World.ModeDaily ? SMenu : SMap); return; }
         if (this.screen == SShop) { return; }
         this.Go(SMenu);
@@ -217,7 +229,7 @@ public partial class GmApp : IGuiHostLoop {
 
     void Dynamite() {
         if (!this.world.UseDynamite()) {
-            if (this.world.dynamite <= 0 && this.world.held != null) { this.Toast("没有炸药了 · 开局前可以买"); Au.Deny(); }
+            if (this.world.dynamite <= 0 && this.world.held != null) { this.Toast(Tr.T("toast.noDynamite", "没有炸药了 · 开局前可以买")); Au.Deny(); }
         }
     }
 
@@ -236,6 +248,7 @@ public partial class GmApp : IGuiHostLoop {
     public void Update(GuiHost h, int dms) {
         double dt = Math.Min(0.05, Math.Max(0.001, dms / 1000.0));
         this.mx = G.MouseX(h.MouseX()); this.my = G.MouseY(h.MouseY());
+        KitWin.Update();
         this.Step(dt);
         if (this.tour != null && this.tour != "") { this.Tour(h, dt); }
     }
@@ -273,7 +286,7 @@ public partial class GmApp : IGuiHostLoop {
         // 炸药提示
         World w = this.world;
         if (!this.dynTipShown && w.hook == World.HBack && w.held != null && w.held.kind == World.KRockL && w.dynamite > 0 && w.len > 200) {
-            this.dynTipShown = true; this.Toast("拉到大石头了？按 ↑ / 右键 用炸药炸掉");
+            this.dynTipShown = true; this.Toast(Tr.T("toast.dynTip", "拉到大石头了？按 ↑ / 右键 用炸药炸掉"));
         }
         if (w.over) { this.EndLevel(); }
     }
@@ -289,7 +302,7 @@ public partial class GmApp : IGuiHostLoop {
         this.tutStep = -1;
         this.prof.tutorialDone = true;
         this.Save();
-        this.Toast("教学完成 · 祝你挖得开心!");
+        this.Toast(Tr.T("toast.tutDone", "教学完成 · 祝你挖得开心!"));
     }
 
     // ---------------- 结算 ----------------
@@ -342,9 +355,9 @@ public partial class GmApp : IGuiHostLoop {
         } else {
             Au.Lose();
             if (w.failHint == null) {
-                if (w.stJunk >= 3) { w.failHint = "抓了 " + Convert.ToString(w.stJunk) + " 块石头/骨头，太耽误时间：看准再放钩"; }
-                else if (w.grabbed < 6) { w.failHint = "出钩太少，别犹豫：摆到金子上方就放"; }
-                else { w.failHint = "差一点！去工坊升级绞盘，或开局带上大力水"; }
+                if (w.stJunk >= 3) { w.failHint = Tr.F("hint.junk", "抓了 {0} 块石头/骨头，太耽误时间：看准再放钩", Convert.ToString(w.stJunk)); }
+                else if (w.grabbed < 6) { w.failHint = Tr.T("hint.fewGrabs", "出钩太少，别犹豫：摆到金子上方就放"); }
+                else { w.failHint = Tr.T("hint.close", "差一点！去工坊升级绞盘，或开局带上大力水"); }
             }
         }
         this.CheckAch();
@@ -410,6 +423,7 @@ public partial class GmApp : IGuiHostLoop {
         else if (this.screen == SWard) { this.DrawWardrobe(); }
         else if (this.screen == SAch) { this.DrawAchievements(); }
         else if (this.screen == SSet) { this.DrawSettingsScreen(); }
+        else if (this.screen == SLang) { this.DrawLangPick(); }
         Ui.Toast(640, 186, this.toast, this.toastT);
         this.DrawAchToast();
         this.fx.DrawFlash();
@@ -426,8 +440,8 @@ public partial class GmApp : IGuiHostLoop {
         G.RGrad(640 - w / 2, y, w, 64, 14, G.A(0xFF4A2C14, a), G.A(0xFF2A180A, a));
         G.RStroke(640 - w / 2, y, w, 64, 14, G.A(0xFFFFC850, a), 2);
         GmApp.Medal(640 - w / 2 + 38, y + 32, 20, true, a);
-        G.TextL(640 - w / 2 + 72, y + 22, "成就解锁", G.A(0xFFFFC850, a), 15, true);
-        G.TextL(640 - w / 2 + 72, y + 44, this.achQueue[0], G.A(0xFFFFF4D6, a), 20, true);
+        G.TextL(640 - w / 2 + 72, y + 22, Tr.T("ach.unlocked", "成就解锁"), G.A(0xFFFFC850, a), 15, true);
+        G.TextL(640 - w / 2 + 72, y + 44, this.achQueue[0], G.A(0xFFFFF4D6, a), Tr.Fit(this.achQueue[0], w - 90, 20, 11), true);
     }
 
     public static void Medal(double cx, double cy, double r, bool done, double a) {
@@ -468,7 +482,7 @@ public partial class GmApp : IGuiHostLoop {
     static void BagHint(Item it) {
         int roll = it.content;
         string s; int c;
-        if (roll < 12) { s = "沙"; c = 0xFFB0A090; } else if (roll < 30) { s = "炸"; c = 0xFFFF7A4A; } else if (roll < 42) { s = "力"; c = 0xFF5AC8F0; } else { s = "$"; c = 0xFFFFD84A; }
+        if (roll < 12) { s = Tr.T("bag.icon.sand", "沙"); c = 0xFFB0A090; } else if (roll < 30) { s = Tr.T("bag.icon.dyn", "炸"); c = 0xFFFF7A4A; } else if (roll < 42) { s = Tr.T("icon.strength", "力"); c = 0xFF5AC8F0; } else { s = "$"; c = 0xFFFFD84A; }
         G.Circle(it.x + it.r * 0.9, it.y - it.r * 0.9, 10, 0xD0000000);
         G.TextC(it.x + it.r * 0.9, it.y - it.r * 0.9 + 1, s, c, 13, true);
     }
@@ -525,7 +539,7 @@ public partial class GmApp : IGuiHostLoop {
         Art.Sign(16, 12, 312, 104);
         Art.Coin(46, 44, 15);
         G.TextL(70, 44, Art.Money((int)Math.Round(this.dispMoney)), 0xFFFFE07A, 28, true);
-        G.TextL(30, 82, "目标", 0xFFE8D0A0, 16, false);
+        G.TextL(30, 82, Tr.T("hud.target", "目标"), 0xFFE8D0A0, Tr.Fit(Tr.T("hud.target", "目标"), 42, 16, 10), false);
         double cur = w.money;
         bool starBar = this.mode != World.ModeEndless && this.calib != null && this.calib[2] > 0;
         double full = starBar ? this.calib[2] : w.target;
@@ -545,13 +559,14 @@ public partial class GmApp : IGuiHostLoop {
         // 炸药
         Art.Sign(340, 12, 160, 66);
         for (int i = 0; i < w.dynamite; i = i + 1) { Art.Stick(362 + i * 22, 38, 1.15); }
-        if (w.dynamite == 0) { G.TextL(356, 38, "没有炸药", 0x90FFE6B0, 14, false); }
-        G.TextL(356, 64, "↑ / 右键 引爆", 0xB0FFE6B0, 12, false);
+        if (w.dynamite == 0) { G.TextL(356, 38, Tr.T("hud.noDynamite", "没有炸药"), 0x90FFE6B0, Tr.Fit(Tr.T("hud.noDynamite", "没有炸药"), 132, 14, 9), false); }
+        G.TextL(356, 64, Tr.T("hud.dynKey", "↑ / 右键 引爆"), 0xB0FFE6B0, Tr.Fit(Tr.T("hud.dynKey", "↑ / 右键 引爆"), 132, 12, 8), false);
         // 右：关卡 / 时间
         Art.Sign(952, 12, 312, 104);
-        string title = this.mode == World.ModeEndless ? "深挖 第 " + Convert.ToString(w.level) + " 层" : (this.mode == World.ModeDaily ? "每日矿井" : "第 " + Convert.ToString(this.curLevel) + " 关");
-        G.TextL(972, 40, title, 0xFFFFE6B0, 22, true);
-        G.TextL(972, 74, w.spec.index > 0 ? w.spec.name : this.theme.name, 0xFFE8D0A0, 15, false);
+        string title = this.mode == World.ModeEndless ? Tr.F("hud.endlessLayer", "深挖 第 {0} 层", Convert.ToString(w.level)) : (this.mode == World.ModeDaily ? Tr.T("mode.daily", "每日矿井") : Tr.F("hud.level", "第 {0} 关", Convert.ToString(this.curLevel)));
+        G.TextL(972, 40, title, 0xFFFFE6B0, Tr.Fit(title, 180, 22, 12), true);
+        string sub = w.spec.index > 0 ? Levels.Name(w.spec.index) : Levels.BiomeName(w.spec.biome);
+        G.TextL(972, 74, sub, 0xFFE8D0A0, Tr.Fit(sub, 180, 15, 10), false);
         int sec = (int)Math.Ceiling(w.timeLeft);
         bool hurry = sec <= 10;
         double pop = 1 + w.hurryT * 0.25;
@@ -560,19 +575,19 @@ public partial class GmApp : IGuiHostLoop {
         G.TextC(1206, 63, Convert.ToString(sec), hurry ? 0xFFFF7A5A : 0xFFFFFFFF, 30 * pop, true);
         // 加成
         double bx = 972;
-        string[] tn = new string[] { "大力", "幸运", "抛光", "图鉴", "磁力" };
+        string[] tn = new string[] { Tr.T("buff.strength", "大力"), Tr.T("buff.luck", "幸运"), Tr.T("buff.polish", "抛光"), Tr.T("buff.rockbook", "图鉴"), Tr.T("buff.magnet", "磁力") };
         bool[] on = new bool[] { w.strength, w.luck, w.polish, w.rockBook, w.magnetT > 0 };
         int[] tc = new int[] { 0xFF3AA0D0, 0xFF3AA048, 0xFF3A8AC0, 0xFF6A4A8A, 0xFF5A7AE0 };
         for (int i = 0; i < 5; i = i + 1) {
             if (!on[i]) { continue; }
             G.RRect(bx, 92, 40, 18, 9, tc[i]);
-            G.TextC(bx + 20, 101, tn[i], 0xFFFFFFFF, 11, true);
+            G.TextC(bx + 20, 101, tn[i], 0xFFFFFFFF, Tr.Fit(tn[i], 36, 11, 7), true);
             bx = bx + 44;
         }
         // 符文进度
         if (w.runeCount > 0) {
             Art.Sign(512, 12, 110, 40);
-            G.TextL(524, 32, "符文", 0xFFE8D0A0, 13, false);
+            G.TextL(524, 32, Tr.T("hud.rune", "符文"), 0xFFE8D0A0, Tr.Fit(Tr.T("hud.rune", "符文"), 34, 13, 8), false);
             for (int i = 1; i <= w.runeCount; i = i + 1) {
                 bool got = !w.runeBroken && i < w.runeNext;
                 G.Circle(552 + i * 16, 32, 6, w.runeBroken ? 0xFF6A6A70 : (got ? 0xFF6AF0D0 : 0x60FFFFFF));
@@ -580,7 +595,8 @@ public partial class GmApp : IGuiHostLoop {
         }
         if (w.Passed() && !w.over && this.resultT < 0 && this.mode != World.ModeDaily) {
             double p = 0.75 + 0.25 * Math.Sin(this.time * 5);
-            if (Ui.Button(822, 30, 118, 44, "收工 回车", G.Lerp(0xFF2E8A4A, 0xFF4AC06A, p), w.hook == World.HSwing, 16)) { Au.Click(); this.Finish(); }
+            string fin = Tr.T("hud.finish", "收工 回车");
+            if (Ui.Button(822, 30, 118, 44, fin, G.Lerp(0xFF2E8A4A, 0xFF4AC06A, p), w.hook == World.HSwing, Tr.Fit(fin, 106, 16, 9))) { Au.Click(); this.Finish(); }
         }
         // 暂停按钮
         if (this.resultT < 0 && !this.paused) {
@@ -590,11 +606,11 @@ public partial class GmApp : IGuiHostLoop {
 
     void DrawTutorial() {
         string[] msg = new string[] {
-            "这是你的吊爪，它会一直左右摆动",
-            "看准金块，按 空格 或 鼠标左键 放钩!",
-            "抓到东西会自动拉回来：越重拉得越慢",
-            "左上角是金钱和目标，钱够了就过关",
-            "右上角是倒计时。石头又重又便宜，尽量别抓!" };
+            Tr.T("tut.1", "这是你的吊爪，它会一直左右摆动"),
+            Tr.T("tut.2", "看准金块，按 空格 或 鼠标左键 放钩!"),
+            Tr.T("tut.3", "抓到东西会自动拉回来：越重拉得越慢"),
+            Tr.T("tut.4", "左上角是金钱和目标，钱够了就过关"),
+            Tr.T("tut.5", "右上角是倒计时。石头又重又便宜，尽量别抓!") };
         int s = this.tutStep;
         World w = this.world;
         double hx = 640; double hy = 300; double hr = 70;
@@ -606,13 +622,15 @@ public partial class GmApp : IGuiHostLoop {
         G.Ring(hx, hy, hr * pulse, 0xD0FFE07A, 4);
         G.Ring(hx, hy, hr * pulse + 8, 0x50FFE07A, 2);
         double by = s >= 3 ? 220 : 560;
-        double bw = G.Measure(msg[s], 22) + 80;
+        double mfs = Tr.Fit(msg[s], 1060, 22, 12);
+        double bw = G.Measure(msg[s], mfs) + 80;
         G.Shadow(640 - bw / 2, by + 4, bw, 70, 16, 16, 0xC0000000);
         G.RGrad(640 - bw / 2, by, bw, 70, 16, 0xF04A2C14, 0xF02A180A);
         G.RStroke(640 - bw / 2, by, bw, 70, 16, 0xFFFFC850, 2);
-        G.TextC(640, by + 26, msg[s], 0xFFFFF4D6, 22, true);
-        G.TextC(640, by + 54, "教学 " + Convert.ToString(s + 1) + " / 5" + (s == 1 || s == 2 ? "" : " · 点击继续"), 0xA0FFE6B0, 13, false);
-        if (Ui.Button(1150, 650, 110, 40, "跳过教学", 0xFF5A4A3A, true, 14)) { Au.Click(); this.EndTutorial(); }
+        G.TextC(640, by + 26, msg[s], 0xFFFFF4D6, mfs, true);
+        G.TextC(640, by + 54, (s == 1 || s == 2) ? Tr.F("tut.step", "教学 {0} / 5", Convert.ToString(s + 1)) : Tr.F("tut.stepClick", "教学 {0} / 5 · 点击继续", Convert.ToString(s + 1)), 0xA0FFE6B0, 13, false);
+        string skip = Tr.T("tut.skip", "跳过教学");
+        if (Ui.Button(1130, 650, 130, 40, skip, 0xFF5A4A3A, true, Tr.Fit(skip, 118, 14, 9))) { Au.Click(); this.EndTutorial(); }
     }
 
     void DrawIntro() {
@@ -621,12 +639,13 @@ public partial class GmApp : IGuiHostLoop {
         double sx = (1 - Ease.OutBack(Math.Min(1, t / 0.35))) * -200;
         World w = this.world;
         G.Rect(-G.ox, 320, G.stageW, 130, G.A(0xC0000000, a));
-        string title = this.mode == World.ModeEndless ? "深挖 第 " + Convert.ToString(w.level) + " 层 · " + this.theme.name
-            : (this.mode == World.ModeDaily ? "每日矿井 · " + Day.Format(Day.Today()) : "第 " + Convert.ToString(this.curLevel) + " 关 · " + w.spec.name);
-        G.TextC(640 + sx, 356, title, G.A(0xFFFFD45A, a), 36, true);
-        G.TextC(640 - sx, 398, "目标  " + Art.Money(w.target), G.A(0xFFFFF4D6, a), 22, true);
+        string title = this.mode == World.ModeEndless ? Tr.F("intro.endless", "深挖 第 {0} 层 · {1}", Convert.ToString(w.level), Levels.BiomeName(w.spec.biome))
+            : (this.mode == World.ModeDaily ? Tr.F("intro.daily", "每日矿井 · {0}", Day.Format(Day.Today())) : Tr.F("intro.level", "第 {0} 关 · {1}", Convert.ToString(this.curLevel), Levels.Name(this.curLevel)));
+        G.TextC(640 + sx, 356, title, G.A(0xFFFFD45A, a), Tr.Fit(title, 1100, 36, 20), true);
+        G.TextC(640 - sx, 398, Tr.F("intro.target", "目标  {0}", Art.Money(w.target)), G.A(0xFFFFF4D6, a), 22, true);
         if (w.spec.tip != null && this.mode == World.ModeCampaign) {
-            G.TextC(640 - sx, 430, "新机制：" + w.spec.tip, G.A(0xFF9AE8FF, a), 16, true);
+            string nt = Tr.F("intro.newMech", "新机制：{0}", Levels.Tip(this.curLevel));
+            G.TextC(640 - sx, 430, nt, G.A(0xFF9AE8FF, a), Tr.Fit(nt, 1200, 16, 10), true);
         }
     }
 
@@ -690,7 +709,7 @@ public partial class GmApp : IGuiHostLoop {
         World w = this.world;
         Profile p = this.prof;
         if (s == 0) { this.tourWait = 0.5; }
-        else if (s == 1) { this.Sim(1.0); this.Shot("gm-01-menu"); this.OpenPrep(1); this.Sim(0.4); }
+        else if (s == 1) { this.screen = SLang; this.Sim(0.4); this.Shot("gm-00-lang"); this.Go(SMenu); this.Sim(1.0); this.Shot("gm-01-menu"); this.OpenPrep(1); this.Sim(0.4); }
         else if (s == 2) { this.Shot("gm-02-prep"); this.StartPrepared(); this.Sim(1.8); this.Sim(1.0); }
         else if (s == 3) { this.Shot("gm-03-tutorial"); this.tutStep = 3; this.tutT = 0; this.Sim(0.4); }
         else if (s == 4) { this.Shot("gm-04-tutorial-hud"); this.EndTutorial(); this.toastT = 0; this.AimAt(World.KGoldL); this.SimUntil(World.HBack, 3); this.Sim(0.6); }
@@ -717,12 +736,12 @@ public partial class GmApp : IGuiHostLoop {
         else if (s == 11) { this.Shot("gm-11-ice"); this.TourLevel(26); this.Sim(1.2); }
         else if (s == 12) { this.Shot("gm-12-fish"); this.TourLevel(30); this.AimAt(World.KHeart); this.SimUntil(World.HBack, 4); this.Sim(1.0); }
         else if (s == 13) { this.Shot("gm-13-heart"); this.TourLevel(2); w.money = this.calib[2] + 50; w.over = true; this.Sim(2.2); }
-        else if (s == 14) { this.Shot("gm-14-result-3star"); this.TourLevel(19); w.money = 120; w.stBurn = 1; w.failHint = "熔岩喷口冒烟就快喷了，等它喷完再放钩"; w.timeLeft = 0.1; this.Sim(2.0); }
+        else if (s == 14) { this.Shot("gm-14-result-3star"); this.TourLevel(19); w.money = 120; w.stBurn = 1; w.failHint = Tr.T("hint.lava", "熔岩喷口冒烟就快喷了，等它喷完再放钩"); w.timeLeft = 0.1; this.Sim(2.0); }
         else if (s == 15) { this.Shot("gm-15-result-fail"); this.TourLevel(9); this.Sim(0.5); this.paused = true; }
         else if (s == 16) { this.Shot("gm-16-pause"); this.pauseSettings = true; this.Sim(0.2); }
         else if (s == 17) { this.Shot("gm-17-pause-settings"); this.paused = false; this.pauseSettings = false; this.Go(SWork); this.Sim(0.4); }
         else if (s == 18) { this.Shot("gm-18-workshop"); this.Go(SWard); this.Sim(0.4); }
-        else if (s == 19) { this.Shot("gm-19-wardrobe"); this.Go(SAch); this.achQueue.Add("钻石猎人"); this.achT = 0.8; this.Sim(0.4); }
+        else if (s == 19) { this.Shot("gm-19-wardrobe"); this.Go(SAch); this.achQueue.Add(Profile.AchName(11)); this.achT = 0.8; this.Sim(0.4); }
         else if (s == 20) { this.Shot("gm-20-achievements"); this.achQueue.Clear(); this.Go(SSet); this.resetStep = 1; this.Sim(0.4); }
         else if (s == 21) { this.Shot("gm-21-settings-reset"); this.resetStep = 0; this.OpenDaily(); this.Sim(0.4); }
         else if (s == 22) { this.Shot("gm-22-daily"); p.skin = 4; this.StartEndless(false); this.introT = 1.6; w.level = 9; this.curSpec = Levels.Endless(9); w.money = 9000; w.StartLevel(this.curSpec, World.EndlessTarget(9)); this.theme = Theme.For(this.curSpec.biome); this.Sim(1.0); }
@@ -743,7 +762,7 @@ public class GmMain {
             app.Stop(null);
             return;
         }
-        GuiHost host = new GuiHost("金爪矿场", 1280, 720, 16);
+        GuiHost host = new GuiHost("Gold Claw Mine · 金爪矿场", 1280, 720, 16);
         host.Run(new GmApp());
     }
 }
