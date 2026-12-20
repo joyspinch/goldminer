@@ -2,3 +2,4 @@ name = goldminer
 type = gui
 entry = src/GmApp.zan
 target = exe
+capabilities = ["Clipboard", "File", "Native", "Net", "Process"]
